@@ -1,0 +1,1894 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>File d'attente</title>
+<meta name="description" content="Pointage et file d'attente de la distribution alimentaire">
+<meta name="theme-color" content="#1F6F54">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<!-- iPhone / iPad -->
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="File d'attente">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F6F4EF; --ink:#1C2A26; --muted:#55615C; --card:#FFFFFF; --line:#E2DFD7; --grey:#ECEAE4;
+  --green:#1F6F54; --green-d:#16503D; --green-l:#E3F1EA;
+  --prio:#B43F0B; --prio-l:#FCE7DA; --prio-b:#F3C9AE; --warn:#9A3412;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font-family:'Atkinson Hyperlegible',system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit}
+button{cursor:pointer}
+/* Réaction immédiate au toucher */
+button,a,label{touch-action:manipulation}
+button:active:not(:disabled){transform:scale(.97);filter:brightness(.92)}
+.btn,.big,.chip,.add,.link,nav button,.tabs button,.next button{transition:transform .06s ease,filter .06s ease}
+:focus-visible{outline:3px solid #2563EB;outline-offset:2px}
+/* L'écran ne défile pas : seule la zone de l'application défile, la barre du bas reste toujours visible */
+#app{max-width:520px;margin:0 auto;height:100vh;height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;display:flex;flex-direction:column}
+
+/* En-tête */
+.hdr{padding:calc(20px + env(safe-area-inset-top)) 20px 12px}
+.hdr-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.date{font-size:14px;color:var(--muted)}
+.sync{display:flex;align-items:center;gap:6px;font-size:13px;padding:4px 10px;border-radius:999px;color:var(--green);background:var(--green-l);white-space:nowrap}
+.sync.busy{color:var(--muted);background:var(--grey)}
+.sync.err{color:var(--warn);background:var(--prio-l)}
+h1{margin:4px 0 0;font-size:30px}
+.top{padding:calc(16px + env(safe-area-inset-top)) 12px 8px;display:flex;align-items:center;gap:4px}
+.toptitle{font-size:17px;font-weight:700}
+.h2{margin:0;font-size:22px}
+.iconbtn{width:48px;height:48px;border:0;background:none;border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--ink)}
+
+/* Compteurs */
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0 20px 16px}
+.stat{background:var(--card);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.stat span{font-size:13px;color:var(--muted)}
+.stat b{font-size:26px}
+.ok{color:var(--green)}
+.pc{color:var(--prio)}
+
+/* Recherche */
+/* La recherche reste en haut quand on fait défiler la liste */
+.search{position:sticky;top:0;z-index:4;background:var(--bg);padding:8px 20px 12px;display:flex;flex-direction:column;gap:6px;box-shadow:0 6px 8px -6px rgba(0,0,0,.12)}
+.search label{font-size:14px;font-weight:700}
+.sbox{display:flex;align-items:center;gap:10px;background:#fff;border:2px solid var(--green);border-radius:14px;padding:0 14px;height:54px;color:var(--muted)}
+.sbox input{flex:1;border:0;outline:0;background:transparent;font-size:18px;color:var(--ink);min-width:0}
+
+/* Listes */
+.list{flex:1;padding:0 20px 12px;display:flex;flex-direction:column;gap:8px}
+.row{background:var(--card);border-radius:16px;padding:12px 12px 12px 14px;display:flex;align-items:center;gap:12px}
+.row.prio{box-shadow:inset 0 0 0 2px var(--prio-b)}
+.row-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px;background:none;border:0;padding:0;text-align:left;color:inherit}
+.row-main.static{cursor:default}
+.name{font-size:17px;font-weight:700;max-width:100%;line-height:1.25;overflow-wrap:break-word;word-break:normal}
+/* Bouton de ligne (Remettre en attente…) : passe sur 2 lignes plutôt que d'écraser le nom */
+.row .btn.sm{white-space:normal;line-height:1.15;max-width:38%;height:auto;min-height:44px;padding:4px 10px;text-align:center}
+.sub{font-size:13px;color:var(--muted)}
+.sub.warn{color:var(--warn);font-weight:700;display:flex;align-items:center;gap:4px}
+.av{width:44px;height:44px;border-radius:50%;background:var(--green-l);color:var(--green);font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;text-transform:uppercase}
+.av.prio{background:var(--prio-l);color:var(--prio)}
+.av.done{background:var(--grey);color:var(--muted)}
+.av.big{width:88px;height:88px;font-size:32px}
+.badge{font-size:12px;font-weight:700;color:var(--prio);background:var(--prio-l);padding:2px 8px;border-radius:999px}
+.btn{height:48px;padding:0 18px;border:0;border-radius:12px;background:var(--green);color:#fff;font-size:16px;font-weight:700;flex-shrink:0}
+.btn.prio{background:var(--prio)}
+.btn.sm{height:44px;padding:0 14px;font-size:15px;background:var(--grey);color:var(--ink)}
+.btn:disabled,.big:disabled{opacity:.5}
+.chip{min-width:64px;height:48px;padding:0 10px;border-radius:12px;background:var(--grey);font-size:18px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.chip.prio{background:var(--prio-l);color:var(--prio)}
+.qnum{min-width:52px;height:44px;padding:0 6px;border-radius:10px;background:var(--grey);font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.qnum.prio{background:var(--prio-l);color:var(--prio)}
+.add{margin:0 20px 12px;height:52px;border:2px dashed var(--green);border-radius:14px;color:var(--green);background:transparent;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px}
+.empty{text-align:center;color:var(--muted);padding:24px 8px;margin:0}
+.more{text-align:center;color:var(--muted);font-size:14px;padding:4px 0;margin:0}
+
+/* Navigation */
+/* Barre de navigation : boutons bien visibles, l'écran en cours en vert plein */
+nav{position:sticky;bottom:0;z-index:5;margin-top:auto;box-shadow:0 -4px 14px rgba(0,0,0,.10);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:#fff;border-top:3px solid var(--green);padding:8px 8px calc(10px + env(safe-area-inset-bottom))}
+nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;padding:6px 2px;border-radius:14px;font-size:14px;font-weight:700;color:var(--ink);background:var(--green-l);border:2px solid transparent}
+nav button svg{width:28px;height:28px}
+nav button[aria-current=page]{background:var(--green);color:#fff;border-color:var(--green-d);box-shadow:0 2px 6px rgba(31,111,84,.35)}
+/* Mode « menu en haut » (application intégrée dans Google Sites) :
+   le menu passe tout en haut et reste collé en haut, la recherche juste en dessous */
+body.menu-haut nav{order:-1;top:0;bottom:auto;margin-top:0;border-top:0;border-bottom:3px solid var(--green);box-shadow:0 4px 14px rgba(0,0,0,.10);padding:6px 8px}
+body.menu-haut nav button{flex-direction:row;gap:6px;min-height:48px;padding:6px 4px;font-size:14px}
+body.menu-haut nav button svg{width:22px;height:22px}
+body.menu-haut .search{top:65px}
+/* Dans Google Sites : une seule barre de défilement visible (celle du site).
+   La liste défile toujours à la molette / au doigt, et le site prend le relais en fin de liste. */
+body.menu-haut #app{scrollbar-width:none;overscroll-behavior:auto}
+body.menu-haut #app::-webkit-scrollbar{display:none}
+
+/* Fiche */
+.ident{padding:8px 20px 20px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.ident h1{font-size:28px;margin:0}
+.cards{padding:0 20px;display:flex;flex-direction:column;gap:10px}
+.card{background:var(--card);border-radius:16px;padding:16px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.card .k{font-size:16px;color:var(--muted)}
+.v{font-size:20px;font-weight:700;display:flex;align-items:center;gap:6px;text-align:right}
+.warnc{color:var(--warn)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:3px 8px;border-radius:12px;max-width:100%;line-height:1.35;overflow-wrap:anywhere}
+.tag svg{vertical-align:-2px;margin-right:3px}
+.tag.exp{color:#B42318;background:#FDE4E1}
+.tag.soon{color:#7A4F00;background:#FCEFC7}
+.tag.dette{color:#5B21B6;background:#EDE7FB}
+.tag.colis{color:#16503D;background:#D5ECE0;border:1px solid #9FD0B8}
+.tag.colis svg{vertical-align:-2px}
+.next .tag.colis{background:#fff;border-color:#fff}
+.colis-bloc{display:flex;flex-direction:column;gap:6px;background:var(--green-l);border:1px solid #B9DCCB;border-radius:14px;padding:12px 14px}
+.colis-bloc .k{font-size:13px;font-weight:700;color:var(--green-d);text-transform:uppercase;letter-spacing:.03em}
+.colis-ligne{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:16px}
+.colis-ligne svg{vertical-align:-3px;color:var(--green)}
+.colis-ligne .link{height:36px;padding:0 6px;flex-shrink:0}
+.expc{color:#B42318}
+.soonc{color:#7A4F00}
+.filters{padding:0 20px 10px;display:flex;gap:8px;flex-wrap:wrap}
+.filters button{height:40px;padding:0 14px;border-radius:999px;border:2px solid var(--line);background:#fff;font-size:14px;color:var(--ink)}
+.filters button[aria-pressed=true]{border-color:var(--green);background:var(--green-l);color:var(--green-d);font-weight:700}
+.tl{display:flex;flex-direction:column;gap:2px}
+.tl b{font-size:16px}
+.check{width:28px;height:28px;accent-color:var(--prio);flex-shrink:0}
+.foot{padding:16px 20px 28px;display:flex;flex-direction:column;gap:10px;margin-top:auto}
+.preview{background:var(--green-l);border-radius:16px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;color:var(--green-d)}
+.preview.prio{background:var(--prio-l);color:var(--prio)}
+.preview b{font-size:34px}
+.big{height:64px;width:100%;border:0;border-radius:16px;background:var(--green);color:#fff;font-size:19px;font-weight:700}
+.big.prio{background:var(--prio)}
+.big.danger{background:#fff;color:var(--warn);border:2px solid var(--prio-b)}
+.link{height:48px;border:0;background:none;color:var(--green);font-size:16px;font-weight:700}
+
+/* File d'attente */
+.next{margin:0 20px 14px;background:var(--green);color:#fff;border-radius:20px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.next .lbl{font-size:14px;color:#D3EADF}
+.next .who{display:flex;align-items:center;gap:14px}
+.next .num{min-width:72px;height:72px;padding:0 8px;border-radius:16px;background:#fff;color:var(--ink);font-size:32px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.next .num.prio{color:var(--prio)}
+.next .wd{display:flex;flex-direction:column;gap:4px;min-width:0}
+.next .n{overflow-wrap:anywhere;line-height:1.25;font-size:20px;font-weight:700}
+.next .d{font-size:14px;color:#D3EADF}
+/* Carte « Prochain à appeler » : compacte et très lisible */
+.next{margin:0 20px 10px;background:var(--green);color:#fff;border-radius:16px;padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px}
+.next .lbl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#D3EADF}
+.next .who{display:flex;align-items:center;gap:12px}
+.next .num{min-width:54px;height:54px;padding:0 6px;border-radius:12px;background:#fff;color:var(--ink);font-size:26px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.next .num.prio{color:var(--prio)}
+.next .wd{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.next .n{overflow-wrap:anywhere;line-height:1.2;font-size:19px;font-weight:700}
+.next .d{font-size:14px;color:#E3F1EA}
+.next .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.next button{height:46px;border:0;border-radius:12px;background:#fff;color:var(--green-d);font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px}
+.next.vide{flex-direction:row;align-items:center;justify-content:space-between;padding:12px 14px}
+.next.vide .n{font-size:17px}
+.sous-titre{margin:2px 0 0;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.tabs{margin:0 20px 12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;background:var(--grey);border-radius:14px;padding:4px}
+.tabs button{height:44px;border:0;border-radius:10px;background:transparent;color:var(--muted);font-size:15px}
+.tabs button[aria-selected=true]{background:#fff;color:var(--ink);font-weight:700}
+
+/* Formulaire */
+.form{flex:1;padding:12px 20px 0;display:flex;flex-direction:column;gap:16px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field label{font-size:15px;font-weight:700}
+.field input{height:54px;width:100%;min-width:0;border:2px solid #CFCBC1;border-radius:14px;padding:0 14px;background:#fff;font-size:18px;color:var(--ink)}
+.field input:focus{border-color:var(--green);outline:0}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.toggle{background:var(--card);border-radius:16px;padding:16px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.inline{display:flex;align-items:center;gap:12px;font-size:16px;padding:4px 2px}
+.inline input{width:26px;height:26px;accent-color:var(--green);flex-shrink:0}
+.errmsg{margin:0;color:var(--warn);font-weight:700;min-height:1.2em}
+.note{font-size:13px;color:var(--muted);text-align:center;margin:0}
+.form .foot{padding:8px 0 28px}
+
+/* Import */
+.card.col{flex-direction:column;align-items:flex-start;gap:6px}
+.field textarea{width:100%;min-height:150px;border:2px solid #CFCBC1;border-radius:14px;padding:12px 14px;background:#fff;font-size:15px;color:var(--ink);resize:vertical}
+.field textarea:focus{border-color:var(--green);outline:0}
+.row2{display:flex;gap:10px;flex-wrap:wrap}
+.filebtn{display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.vh:focus-visible + .filebtn,.filebtn:focus-within{outline:3px solid #2563EB;outline-offset:2px}
+.tablebox{overflow-x:auto;background:#fff;border-radius:16px}
+.tablebox table{border-collapse:collapse;width:100%;font-size:14px}
+.tablebox th,.tablebox td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+.tablebox th{color:var(--muted)}
+.warnlist{margin:0;padding-left:18px;color:var(--warn);font-size:14px}
+.danger-link{color:var(--warn)}
+.actions{padding:0 20px 12px;display:flex;gap:10px}
+.actions .btn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px}
+.count{font-size:14px;color:var(--muted);padding:0 20px 8px;margin:0}
+.toplink{margin-left:auto;height:44px;padding:0 12px;border:0;border-radius:12px;background:none;color:var(--green);font-size:15px;font-weight:700}
+
+/* File d'attente : lignes compactes quand la liste est longue */
+.list.compact{gap:6px}
+.list.compact .row{padding:8px 10px;gap:10px;border-radius:12px}
+.list.compact .qnum{min-width:44px;height:38px;font-size:18px}
+.list.compact .name{font-size:16px}
+.list.compact .sub{font-size:12.5px}
+.list.compact .btn.sm{height:40px;padding:0 10px;font-size:14px}
+.list.tres-compact{gap:4px}
+.list.tres-compact .row{padding:6px 8px}
+.list.tres-compact .qnum{min-width:40px;height:34px;font-size:16px}
+.list.tres-compact .name{font-size:15px}
+.list.tres-compact .tag{font-size:11px;padding:1px 6px}
+/* Nouvelle arrivée : la ligne s'éclaire un instant */
+@keyframes arrivee{from{background:#FFF3C4;transform:translateY(-4px)}to{background:var(--card);transform:none}}
+.row.nouveau{animation:arrivee 2.2s ease-out}
+@media (prefers-reduced-motion: reduce){.row.nouveau{animation:none}}
+
+/* Liens de fin de liste (clôture, rapport, réinitialisation) :
+   ils suivent directement la liste, sans grand vide, et se resserrent quand la liste est longue */
+.list.list-file{flex:0 0 auto}
+.fin-file{display:flex;flex-wrap:wrap;gap:8px;padding:4px 20px 14px}
+.fin-btn{flex:1 1 150px;min-height:44px;padding:6px 12px;border:2px solid var(--green);border-radius:12px;background:#fff;color:var(--green-d);font-size:15px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center}
+.fin-btn.danger{border-color:var(--prio-b);color:var(--warn)}
+.fin-file.serre{padding-top:2px;gap:6px}
+.fin-file.serre .fin-btn{min-height:40px;font-size:14px}
+
+/* Page Bénéficiaires : 3 boutons sur une ligne + synchro sur une seule ligne */
+.actions-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.actions-3 .btn{height:44px;padding:0 6px;font-size:14px;display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
+.info-synchro{margin:0 20px 6px;font-size:13px;color:var(--muted)}
+.info-synchro summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:5px;padding:4px 0}
+.info-synchro summary::-webkit-details-marker{display:none}
+.info-synchro summary::after{content:'▾';margin-left:2px}
+.info-synchro[open] summary::after{content:'▴'}
+.info-synchro.erreur summary{color:#B42318;font-weight:700}
+.info-synchro .detail{display:flex;flex-direction:column;gap:2px;padding:2px 0 6px 19px;overflow-wrap:anywhere}
+
+/* Écran « Insérer dans la file » */
+.ins-intro{padding:4px 20px 12px;display:flex;flex-direction:column;gap:4px;font-size:17px}
+.ins-intro .sub{font-size:14px}
+.ins-ligne{display:flex;align-items:center;gap:12px;width:100%;background:var(--card);border:2px solid transparent;border-radius:14px;padding:10px 12px;text-align:left;color:inherit}
+.ins-ligne:hover,.ins-ligne:focus-visible{border-color:var(--green)}
+.ins-texte{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ins-avant{flex-shrink:0;font-size:14px;font-weight:700;color:var(--green-d);background:var(--green-l);border-radius:10px;padding:6px 10px}
+
+/* Modifier l'ordre de la file */
+.reorg-liste{flex:0 0 auto}
+.reorg-ligne{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:14px;padding:8px 8px 8px 4px;border:2px solid transparent;touch-action:pan-y}
+.reorg-ligne.prio{box-shadow:inset 0 0 0 2px var(--prio-b)}
+.reorg-ligne.glisse{border-color:var(--green);box-shadow:0 8px 20px rgba(0,0,0,.18);transform:scale(1.02);position:relative;z-index:3}
+.poignee{flex-shrink:0;width:40px;height:48px;border:0;background:none;color:var(--muted);display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab}
+.poignee:active{cursor:grabbing;color:var(--green)}
+.reorg-texte{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.fleches{display:flex;flex-direction:column;gap:4px;flex-shrink:0}
+.fleches button{width:40px;height:30px;border:0;border-radius:8px;background:var(--green-l);color:var(--green-d);display:flex;align-items:center;justify-content:center}
+.fleches button:disabled{opacity:.35}
+.reorg-pied{position:sticky;bottom:0;z-index:5;margin-top:auto;display:flex;gap:8px;padding:10px 20px calc(12px + env(safe-area-inset-bottom));background:var(--bg);box-shadow:0 -4px 14px rgba(0,0,0,.08)}
+
+/* Titre + boutons du rapport (écran File d'attente) */
+.titre-ligne{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:4px}
+.titre-ligne h1{margin:0}
+.titre-actions{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.btn-rapport{height:42px;padding:0 12px;border:2px solid var(--green);border-radius:12px;background:#fff;color:var(--green-d);font-size:15px;font-weight:700;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.lien-rapport{border:0;background:none;padding:2px 0;color:var(--green);font-size:13px;font-weight:700;text-decoration:underline}
+
+/* ===== Adaptation à la taille de l'écran ===== */
+.sub,.badge,.k,.v{overflow-wrap:anywhere}
+@media (max-width: 380px) {
+  .hdr{padding-left:14px;padding-right:14px}
+  h1{font-size:25px}
+  .stats{padding:0 14px 12px;gap:6px}
+  .stat{padding:8px 10px}
+  .stat b{font-size:22px}
+  .search{padding-left:14px;padding-right:14px}
+  .sbox{height:50px}
+  .sbox input{font-size:17px}
+  .list{padding:0 14px 12px}
+  .row{padding:10px;gap:10px}
+  .av{width:36px;height:36px;font-size:14px}
+  .name{font-size:16px}
+  .btn{padding:0 12px;font-size:15px}
+  .btn.sm{padding:0 10px;font-size:14px}
+  .chip{min-width:54px;font-size:16px}
+  .qnum{min-width:44px;font-size:18px}
+  .next{margin:0 14px 10px;padding:10px 10px 10px}
+  .next .num{min-width:48px;height:48px;font-size:22px}
+  .next .n{font-size:17px}
+  .next button{height:44px;font-size:16px}
+  .tabs,.actions,.add,.filters{margin-left:14px;margin-right:14px}
+  .info-synchro{margin-left:14px;margin-right:14px}
+  .actions-3{gap:6px}
+  .actions-3 .btn{font-size:13px;gap:3px}
+  .actions-3 .btn svg{width:16px;height:16px}
+  .fin-file{padding-left:14px;padding-right:14px}
+  .fin-btn{flex-basis:120px;font-size:14px}
+  .actions,.filters{padding-left:0;padding-right:0}
+  .cards,.foot,.form{padding-left:14px;padding-right:14px}
+  .card{padding:12px}
+  .v{font-size:18px}
+  .big{font-size:17px}
+  nav button{font-size:12.5px;min-height:56px}
+  nav button svg{width:24px;height:24px}
+  body.menu-haut nav button{font-size:12px;flex-direction:column;gap:2px;min-height:52px}
+  body.menu-haut nav button svg{width:20px;height:20px}
+  body.menu-haut .search{top:68px}
+}
+@media (max-width: 340px) {
+  .av{display:none}               /* très petits écrans : on garde la place pour le nom */
+  .stat span{font-size:12px}
+}
+
+/* Connexion */
+.login{flex:1;display:flex;flex-direction:column;justify-content:center;gap:20px;padding:calc(32px + env(safe-area-inset-top)) 24px 40px}
+.login .logo{width:88px;height:88px;border-radius:22px;align-self:center}
+.login h1{text-align:center;margin:0}
+.login .intro{text-align:center;color:var(--muted);margin:-8px 0 0;font-size:16px}
+.login form{display:flex;flex-direction:column;gap:14px}
+.login .note{margin-top:4px}
+
+/* Message bas d'écran */
+/* Bandeau de confirmation du pointage (sous la recherche, ne cache rien) */
+.confirm{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--green-l);color:var(--green-d);border:1px solid #B9DCCB;border-radius:12px;padding:6px 6px 6px 10px;font-size:15px;line-height:1.3}
+.confirm[hidden]{display:none}
+.confirm.alerte{background:#FCEFC7;color:#7A4F00;border-color:#F0D79A}
+.confirm-texte{min-width:0;overflow-wrap:anywhere}
+.confirm-texte svg{vertical-align:-3px}
+.confirm .c-alerte{color:#B42318;font-weight:700}
+.confirm button{flex-shrink:0;height:34px;padding:0 12px;border:0;border-radius:10px;background:#fff;color:var(--green-d);font-size:14px;font-weight:700}
+@keyframes flashConfirm{from{background:#C9EBD9}to{background:var(--green-l)}}
+.confirm.flash{animation:flashConfirm 1s ease-out}
+/* Messages flottants : au-dessus de la barre du bas, plus discrets */
+#toast{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);width:calc(100% - 32px);max-width:488px;background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.2);z-index:10}
+body.menu-haut #toast{bottom:auto;top:76px}
+#toast[hidden]{display:none}
+#toast button{background:none;border:0;color:#9FE0C4;font-weight:700;font-size:16px;height:40px;flex-shrink:0}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+/* ===================== État ===================== */
+/* ====== CONFIGURATION : collez ici l'URL de votre script Google (elle se termine par /exec) ====== */
+const API_URL = 'https://script.google.com/macros/s/AKfycbzebciptmWyCG1JBCHw-nyxWepjB8v1P4uJtpW1k9cMODM_RMVKQYezXNkAe39IAZAOow/exec';
+/* ============================================================================================ */
+
+const STATUT_SERVI = 'Servi';
+const VERSION_APPLI = '05/12/2026 – colis récupéré pour un absent';
+const S = {
+  loaded: false, benef: [], passages: [], today: '',
+  view: 'pointage', query: '', queryB: '', filtreB: 'tous', ficheId: null, retour: 'pointage', tab: 'attente', edit: null,
+  busy: false, sync: 'ok', confirmation: null, insertion: null, reorg: null, derniereSynchro: '', prixNouveau: 5, code: '', loginErr: '', procurations: [], procuration: null, queryP: ''
+};
+const $app = document.getElementById('app');
+const el = id => document.getElementById(id);
+
+/* ===================== Icônes ===================== */
+const PATHS = {
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  back: '<path d="M15 18l-6-6 6-6"/>',
+  close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  warn: '<path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+  sync: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  pointage: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+  file: '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h6"/>',
+  poignee: '<circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/>',
+  haut: '<path d="m18 15-6-6-6 6"/>',
+  bas: '<path d="m6 9 6 6 6-6"/>',
+  deplacer: '<path d="M7 4v16"/><path d="m3 8 4-4 4 4"/><path d="M17 20V4"/><path d="m13 16 4 4 4-4"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>'
+};
+function ic(name, size = 20, width = 2.2) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
+}
+
+/* ===================== Outils ===================== */
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+function fullName(b) { return `${b.nom} ${b.prenom}`.trim(); }
+function initials(b) { return ((b.nom || '').charAt(0) + (b.prenom || '').charAt(0)) || '?'; }
+function dateFr(iso) { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; }
+function heure(h) { return h ? h.replace(/^0/, '').replace(':', ' h ') : ''; }
+function euro(n) { return (n === null || n === undefined || isNaN(n)) ? '—' : Number(n).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' }); }
+function parseMontant(s) { return Number(String(s).replace(/[€\s]/g, '').replace(',', '.')); }
+function isExpired(b) { return !!b.validite && !!S.today && b.validite < S.today; }
+const pad2 = n => String(n).padStart(2, '0');
+// Date limite « expire bientôt » : aujourd'hui + 1 mois
+function limiteBientot() {
+  if (!S.today) return '';
+  const [y, m, d] = S.today.split('-').map(Number);
+  const dt = new Date(y, m, d); // m est 1-12 : new Date(y, m, d) = mois suivant
+  return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+}
+// 'expire' | 'bientot' | 'ok' | 'inconnu'
+function etatDroits(b) {
+  if (!b || !b.validite || !S.today) return 'inconnu';
+  if (b.validite < S.today) return 'expire';
+  if (b.validite <= limiteBientot()) return 'bientot';
+  return 'ok';
+}
+function joursRestants(b) {
+  const [y1, m1, d1] = S.today.split('-').map(Number);
+  const [y2, m2, d2] = b.validite.split('-').map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+}
+function dansJours(b) {
+  const n = joursRestants(b);
+  return n === 0 ? "aujourd'hui" : n === 1 ? 'demain' : `dans ${n} jours`;
+}
+// Pastille visible : rouge si expirée, jaune si elle expire dans le mois
+function tagDroits(b) {
+  const e = etatDroits(b);
+  if (e === 'expire') return `<span class="tag exp">${ic('warn', 13, 2.4)} Aide expirée le ${dateFr(b.validite)}</span>`;
+  if (e === 'bientot') return `<span class="tag soon">${ic('clock', 13, 2.4)} Expire ${dansJours(b)} (${dateFr(b.validite)})</span>`;
+  return '';
+}
+function benefOf(id) { return S.benef.find(x => x.id === id); }
+function aDette(b) { return !!b && b.dette !== null && b.dette !== undefined && b.dette > 0; }
+function estHorsListe(p) { return String(p.id || '').indexOf('HORS-') === 0; }
+function tagHorsListe(p) { return estHorsListe(p) ? `<span class="tag soon">${ic('alert', 13, 2.4)} Hors liste · à inscrire</span>` : ''; }
+function tagDette(b) { return aDette(b) ? `<span class="tag dette">${ic('alert', 13, 2.4)} Dette ${euro(b.dette)}</span>` : ''; }
+function foyerTxt(b) { return b && b.foyer ? `Foyer ${b.foyer} pers.` : ''; }
+function vide(v) { return v === null || v === undefined || v === '' ? '' : String(v); }
+function passageOf(id) {
+  const p = S.passages.find(x => x.id === id);
+  if (p) return p;
+  // colis récupéré par une autre personne : même numéro et même statut qu'elle
+  const r = S.procurations.find(x => x.id === id);
+  const t = r && S.passages.find(x => x.id === r.recuperePar);
+  return t ? Object.assign({}, r, { numero: t.numero, statut: t.statut, servi: t.servi, arrivee: t.arrivee }) : undefined;
+}
+/** Colis que la personne p récupère pour des absents. */
+function colisDe(p) { return p ? S.procurations.filter(x => x.recuperePar === p.id) : []; }
+/** Sépare les données du serveur : personnes présentes (la file) et colis récupérés pour des absents. */
+function separerPassages(liste) {
+  S.procurations = liste.filter(x => x.recuperePar);
+  return liste.filter(x => !x.recuperePar);
+}
+function montantTotal(p) {
+  const l = [p].concat(colisDe(p)).map(x => x.montant).filter(m => typeof m === 'number' && !isNaN(m));
+  return l.length ? l.reduce((a, b) => a + b, 0) : null;
+}
+function colisHtml(p) {
+  return colisDe(p).map(x => {
+    const b = benefOf(x.id);
+    const alertes = [b && isExpired(b) ? 'aide expirée' : '', aDette(b) ? `dette ${euro(b.dette)}` : ''].filter(Boolean).join(' · ');
+    return `<span class="tag colis">${ic('plus', 13, 2.6)} Colis de ${esc(`${x.nom} ${x.prenom}`.trim())}${x.montant !== null && x.montant !== undefined ? ' · ' + euro(x.montant) : ''}${alertes ? ' · ' + alertes : ''}</span>`;
+  }).join('');
+}
+function isP(num) { return String(num).charAt(0) === 'P'; }
+function numVal(num) { return parseInt(String(num).replace('P', ''), 10) || 0; }
+function nextNum(prio) {
+  const max = S.passages.filter(p => isP(p.numero) === prio).reduce((m, p) => Math.max(m, numVal(p.numero)), 0);
+  return (prio ? 'P' : '') + (max + 1);
+}
+function cmpQueue(a, b) {
+  const pa = isP(a.numero), pb = isP(b.numero);
+  if (pa !== pb) return pa ? -1 : 1;
+  return numVal(a.numero) - numVal(b.numero);
+}
+function dateDuJour() {
+  if (!S.today) return '';
+  const [y, m, d] = S.today.split('-').map(Number);
+  const s = new Date(y, m - 1, d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+function msg(e) { return String((e && e.message) || e).replace(/^[\s\S]*\[APP\]\s*/, ''); }
+function scrollTop() { $app.scrollTop = 0; }
+
+/* ===================== Échanges avec le Google Sheets ===================== */
+let pending = 0;
+const urlConfiguree = () => /^https:\/\/script\.google\.com\/.+\/exec$/.test(API_URL);
+
+// Appelle une fonction du script Google. Erreurs possibles :
+//   e.auth   → code d'accès refusé (retour à l'écran de connexion)
+//   e.metier → message à afficher tel quel (ex. « déjà pointé »)
+//   e.reseau → pas de connexion
+async function api(fn, ...args) {
+  pending++; setSync('busy');
+  let erreur = null;
+  try {
+    const ctrl = new AbortController();
+    const minuteur = setTimeout(() => ctrl.abort(), 90000); // la synchronisation peut prendre ~30 s
+    let res;
+    try {
+      res = await fetch(API_URL, {
+        method: 'POST',
+        // text/plain : évite la requête de contrôle CORS que Google refuse
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ code: S.code, fn, args }),
+        signal: ctrl.signal,
+        redirect: 'follow'
+      });
+    } finally { clearTimeout(minuteur); }
+    if (!res.ok) throw Object.assign(new Error(`Le serveur ne répond pas correctement (erreur ${res.status}).`), { reseau: true });
+    let data;
+    try { data = await res.json(); }
+    catch (_) { throw Object.assign(new Error("Réponse inattendue du serveur : vérifiez l'URL du script et son déploiement (accès « Tout le monde »)."), { reseau: true }); }
+    if (!data.ok) throw Object.assign(new Error(data.error || 'Erreur inconnue'), { auth: !!data.auth, metier: !!data.metier });
+    return data.result;
+  } catch (e) {
+    if (e.name === 'AbortError' || e instanceof TypeError) {
+      erreur = Object.assign(new Error('Pas de connexion internet (ou serveur injoignable).'), { reseau: true });
+    } else erreur = e;
+    throw erreur;
+  } finally {
+    pending--;
+    if (erreur && !erreur.metier && !erreur.auth) setSync('err');
+    else if (!pending) setSync('ok');
+    if (erreur && erreur.auth) deconnecter(erreur.message);
+  }
+}
+
+/* ---------- Connexion par code d'équipe ---------- */
+function lireCode() { try { return localStorage.getItem('fa_code') || ''; } catch (_) { return ''; } }
+function memoriserCode(c) { try { c ? localStorage.setItem('fa_code', c) : localStorage.removeItem('fa_code'); } catch (_) {} }
+
+function deconnecter(raison) {
+  S.code = ''; memoriserCode('');
+  S.loaded = false; S.benef = []; S.passages = []; S.procurations = [];
+  S.view = 'login'; S.loginErr = raison || '';
+  render();
+}
+
+async function seConnecter() {
+  const champ = el('login-code');
+  const code = champ.value.trim();
+  if (!code) { S.loginErr = "Saisissez le code d'accès de l'équipe."; render(); return; }
+  const btn = el('login-go'); btn.disabled = true; btn.textContent = 'Connexion…';
+  S.code = code; S.loginErr = '';
+  try {
+    const etat = await api('getEtat');
+    memoriserCode(code);
+    S.view = 'pointage';
+    appliquer(etat);
+  } catch (e) {
+    if (!e.auth) { S.view = 'login'; S.loginErr = msg(e); S.code = ''; render(); }
+  }
+}
+
+function viewLogin() {
+  const configOk = urlConfiguree();
+  return `<div class="login">
+    <img class="logo" src="icons/icon-192.png" alt="">
+    <h1>File d'attente</h1>
+    <p class="intro">Distribution alimentaire</p>
+    ${configOk ? `<form id="login-f" novalidate>
+      <div class="field">
+        <label for="login-code">Code d'accès de l'équipe</label>
+        <input id="login-code" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false">
+      </div>
+      <p class="errmsg" role="alert">${esc(S.loginErr)}</p>
+      <button type="submit" class="big" id="login-go">Se connecter</button>
+      <p class="note">Le code est mémorisé sur ce téléphone : il ne sera plus demandé.</p>
+    </form>` : `<p class="errmsg" role="alert">Application non configurée : l'adresse du script Google (API_URL) n'a pas encore été collée dans le fichier index.html.</p>`}
+  </div>`;
+}
+
+function syncHtml() {
+  const m = { ok: ['', 'Synchronisé', 'check'], busy: ['busy', 'Envoi…', 'sync'], err: ['err', 'Hors ligne', 'alert'] }[S.sync];
+  return `<span class="sync ${m[0]}" id="sync">${ic(m[2], 14, 2.4)} ${m[1]}</span>`;
+}
+function setSync(s) { S.sync = s; const e = el('sync'); if (e) e.outerHTML = syncHtml(); }
+
+function appliquer(etat) {
+  if (!etat.partiel) {
+    S.benef = etat.beneficiaires || [];
+    S.derniereSynchro = etat.derniereSynchro || '';
+    S.synchroAuto = etat.synchroAuto || '';
+    S.erreurSynchroAuto = etat.erreurSynchroAuto || '';
+    S.dernierRapport = etat.dernierRapport || null;
+    S.prixNouveau = etat.prixNouveau !== undefined ? etat.prixNouveau : 5;
+    S.loaded = true;
+  }
+  S.today = etat.aujourdhui || S.today;
+  S.passages = fusionnerEnCours(separerPassages(etat.passages || []));
+  render();
+}
+
+/* ===================== Affichage immédiat ===================== */
+// L'écran est mis à jour dès le toucher ; l'enregistrement part en arrière-plan,
+// dans l'ordre des actions. En cas d'erreur, l'écran est corrigé avec la vraie donnée.
+let chaine = Promise.resolve();
+let envoisEnAttente = 0;
+function enFile(tache) {
+  envoisEnAttente++;
+  const p = chaine.then(tache);
+  chaine = p.catch(() => {}).then(() => { envoisEnAttente--; });
+  return p;
+}
+const EN_COURS = { ajouts: [], statuts: {}, retraits: {} }; // actions pas encore confirmées
+
+function fusionnerEnCours(passagesServeur) {
+  let liste = passagesServeur.filter(p => !EN_COURS.retraits[p.numero]);
+  liste = liste.map(p => EN_COURS.statuts[p.numero] ? Object.assign({}, p, EN_COURS.statuts[p.numero]) : p);
+  EN_COURS.ajouts.forEach(a => { if (!liste.some(p => p.id === a.id)) liste.push(a); });
+  return liste;
+}
+function heureMaintenant() { const d = new Date(); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
+async function charger(silent) {
+  if (!S.code) return;
+  try {
+    appliquer(await api('getEtat'));
+  } catch (err) {
+    if (err.auth) return; // déjà renvoyé vers l'écran de connexion
+    if (!S.loaded) {
+      $app.innerHTML = `<div class="empty" style="padding-top:30vh">Impossible de charger les données.<br>${esc(msg(err))}<br><br><button class="btn" data-action="recharger">Réessayer</button></div>`;
+    } else if (!silent) toast(msg(err));
+  }
+}
+
+/* ===================== Message bas d'écran ===================== */
+let toastTimer;
+function toast(text, action) {
+  const t = el('toast');
+  t.innerHTML = `<span>${esc(text)}</span>` + (action ? `<button type="button" id="toast-act">${esc(action.label)}</button>` : '');
+  t.hidden = false;
+  if (action) el('toast-act').onclick = () => { t.hidden = true; action.fn(); };
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, action ? 7000 : 3500);
+}
+
+/* ===================== Écrans ===================== */
+function render() {
+  if (S.view === 'login') { $app.innerHTML = viewLogin(); const c = el('login-code'); if (c) c.focus(); return; }
+  if (!S.loaded) { $app.innerHTML = '<p class="empty" style="padding-top:40vh">Chargement…</p>'; return; }
+  const vues = { pointage: viewPointage, fiche: viewFiche, file: viewFile, benef: viewBenef, form: viewForm, import: viewImport, inserer: viewInserer, procuration: viewProcuration };
+  const actif = document.activeElement;
+  const garde = actif && actif.id && actif.tagName === 'INPUT' && $app.contains(actif)
+    ? { id: actif.id, debut: actif.selectionStart, fin: actif.selectionEnd } : null;
+  $app.innerHTML = (vues[S.view] || viewPointage)();
+  if (garde) {
+    const champ = el(garde.id);
+    if (champ) { champ.focus(); try { champ.setSelectionRange(garde.debut, garde.fin); } catch (_) {} }
+  }
+}
+
+function header(titre, actions) {
+  return `<header class="hdr"><div class="hdr-top"><span class="date">${esc(dateDuJour())}</span>${syncHtml()}</div>` +
+    (actions ? `<div class="titre-ligne"><h1>${titre}</h1><div class="titre-actions">${actions}</div></div>` : `<h1>${titre}</h1>`) +
+    `</header>`;
+}
+
+function nav() {
+  const items = [['pointage', 'Pointage', 'pointage'], ['file', "File d'attente", 'file'], ['benef', 'Bénéficiaires', 'users']];
+  return `<nav aria-label="Navigation principale">${items.map(([v, l, i]) =>
+    `<button type="button" data-action="go" data-view="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${ic(i, 24)}${l}</button>`).join('')}</nav>`;
+}
+
+/* ---------- 1. Pointage ---------- */
+function filtrer() {
+  const q = norm(S.query);
+  return S.benef
+    .filter(b => !q || norm(`${b.nom} ${b.prenom}`).includes(q) || norm(`${b.prenom} ${b.nom}`).includes(q))
+    .sort((a, b) => {
+      const pa = !!passageOf(a.id), pb = !!passageOf(b.id);
+      if (pa !== pb) return pa ? 1 : -1; // pas encore pointés en premier
+      return norm(fullName(a)).localeCompare(norm(fullName(b)), 'fr');
+    });
+}
+
+function rowBenef(b) {
+  const p = passageOf(b.id);
+  const prio = b.prioritaire;
+  const tag = tagDroits(b) + tagDette(b);
+  const fo = foyerTxt(b) ? `${foyerTxt(b)} · ` : '';
+  let sub;
+  if (p && p.recuperePar) sub = `<span class="sub">${fo}Colis récupéré par ${esc(p.recupereParNom)}${p.statut === STATUT_SERVI ? ' · servi' : ''}</span>${tag}`;
+  else if (p) sub = `<span class="sub">${fo}Arrivée : ${heure(p.arrivee)}${p.statut === STATUT_SERVI ? ' · servi' : ''}</span>${tag}`;
+  else if (tagDroits(b)) sub = (fo ? `<span class="sub">${foyerTxt(b)}</span>` : '') + tag;
+  else if (b.validite) sub = `<span class="sub">${fo}Aide valide jusqu'au ${dateFr(b.validite)}</span>${tag}`;
+  else sub = `<span class="sub">${fo}Validité non renseignée</span>${tag}`;
+  const badge = prio && !p ? '<span class="badge">Prioritaire</span>' : '';
+  const action = p
+    ? `<span class="chip ${isP(p.numero) ? 'prio' : ''}">N° ${esc(p.numero)}</span>`
+    : `<button type="button" class="btn ${prio ? 'prio' : ''}" data-action="pointer" data-id="${esc(b.id)}">Pointer</button>`;
+  return `<div class="row ${prio && !p ? 'prio' : ''}">
+    <div class="av ${p ? 'done' : prio ? 'prio' : ''}" aria-hidden="true">${esc(initials(b))}</div>
+    <button type="button" class="row-main" data-action="fiche" data-id="${esc(b.id)}" aria-label="Ouvrir la fiche de ${esc(fullName(b))}">
+      <span class="name">${esc(fullName(b))}</span>${badge}${sub}
+    </button>${action}</div>`;
+}
+
+function listHtml() {
+  if (!S.benef.length) {
+    return `<p class="empty">Aucun bénéficiaire pour le moment.<br>Importez votre liste actuelle ou ajoutez une personne.</p>
+      <button type="button" class="btn" style="align-self:center" data-action="import">Importer une liste</button>`;
+  }
+  const items = filtrer();
+  if (!items.length) {
+    return `<div class="card col" role="status">
+        <b style="font-size:17px">« ${esc(S.query)} » n'est pas dans la liste</b>
+        <span class="sub" style="font-size:15px">Pointez-la quand même : elle reçoit son numéro, avec un colis à ${euro(S.prixNouveau)}.</span>
+        <button type="button" class="big" style="height:56px;font-size:17px" data-action="rapide">${ic('plus', 20, 2.4)} Pointer « ${esc(S.query)} » · ${euro(S.prixNouveau)}</button>
+        ${S.passages.some(x => !isP(x.numero)) ? `<button type="button" class="fin-btn" style="width:100%" data-action="ouvrirInsertionHors">${ic('plus', 18, 2.4)} Insérer plus haut dans la file (oubli)</button>` : ''}
+        <div class="row2" style="width:100%;justify-content:space-between">
+          <button type="button" class="link" data-action="synchro">${ic('sync', 18)} Synchroniser la liste</button>
+          <button type="button" class="link" data-action="nouveau" data-prefill="${esc(S.query)}">Créer une fiche</button>
+        </div>
+      </div>`;
+  }
+  const max = 60;
+  return items.slice(0, max).map(rowBenef).join('') +
+    (items.length > max ? `<p class="more">+ ${items.length - max} autres : affinez la recherche</p>` : '');
+}
+
+function viewPointage() {
+  return `${header('Pointage')}
+  <div class="stats">
+    <div class="stat"><span>Arrivés</span><b>${S.passages.length}</b></div>
+    <div class="stat"><span>Prochain n°</span><b class="ok">${nextNum(false)}</b></div>
+    <div class="stat"><span>Prioritaires</span><b class="pc">${nextNum(true)}</b></div>
+  </div>
+  <div class="search">
+    <label for="q">Rechercher un bénéficiaire</label>
+    <div class="sbox">${ic('search', 22, 2)}<input id="q" type="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Nom ou prénom…" value="${esc(S.query)}"></div>
+    <div id="confirm" class="confirm${S.confirmation && S.confirmation.alerte ? ' alerte' : ''}" role="status" aria-live="polite" ${S.confirmation ? '' : 'hidden'}>${confirmationHtml()}</div>
+  </div>
+  <div class="list" id="list">${listHtml()}</div>
+  <button type="button" class="add" data-action="nouveau">${ic('plus', 20, 2.4)} Nouveau bénéficiaire</button>
+  ${nav()}`;
+}
+
+/* ---------- 2. Fiche ---------- */
+function viewFiche() {
+  const b = S.benef.find(x => x.id === S.ficheId);
+  if (!b) { S.view = 'pointage'; return viewPointage(); }
+  const p = passageOf(b.id);
+  const etat = etatDroits(b);
+  const validite = {
+    inconnu: '<span class="v">Non renseignée</span>',
+    expire: `<span class="v expc">${ic('warn', 18, 2.4)} ${dateFr(b.validite)}</span>`,
+    bientot: `<span class="v soonc">${ic('clock', 18, 2.4)} ${dateFr(b.validite)}</span>`,
+    ok: `<span class="v ok">${ic('check', 18, 2.4)} ${dateFr(b.validite)}</span>`
+  }[etat];
+  const conseil = etat === 'expire' ? 'Aide expirée : à renouveler'
+    : etat === 'bientot' ? `Expire ${dansJours(b)} : pensez au renouvellement` : '';
+  const statut = p && p.recuperePar
+    ? `Absent · colis récupéré par ${esc(p.recupereParNom)} · ${p.statut === STATUT_SERVI ? 'servi' : 'en attente'}`
+    : p ? `Arrivée : ${heure(p.arrivee)} · ${p.statut === STATUT_SERVI ? 'servi' : 'en attente'}`
+    : "Pas encore pointé aujourd'hui";
+
+  let foot;
+  if (p && p.recuperePar) {
+    foot = `<div class="preview ${isP(p.numero) ? 'prio' : ''}"><span>Récupéré avec le numéro de ${esc(p.recupereParNom)}</span><b>${esc(p.numero)}</b></div>` +
+      (p.statut !== STATUT_SERVI ? `<button type="button" class="big danger" data-action="retirerColis" data-id="${esc(b.id)}">Retirer ce colis (pas récupéré)</button>` : '');
+  } else if (p) {
+    const colis = colisDe(p);
+    const listeColis = colis.map(x => `<div class="colis-ligne"><span>${ic('plus', 16, 2.6)} Colis de <b>${esc(`${x.nom} ${x.prenom}`.trim())}</b>${x.montant !== null && x.montant !== undefined ? ' · ' + euro(x.montant) : ''}</span>` +
+      (p.statut !== STATUT_SERVI ? `<button type="button" class="link danger-link" data-action="retirerColis" data-id="${esc(x.id)}">Retirer</button>` : '') + `</div>`).join('');
+    foot = (colis.length ? `<div class="colis-bloc"><span class="k">Récupère aussi pour des absents</span>${listeColis}<span class="sub">Total à payer : <b>${euro(montantTotal(p))}</b></span></div>` : '') +
+      (p.statut !== STATUT_SERVI && !estHorsListe(p) ? `<button type="button" class="big" style="background:#fff;color:var(--green-d);border:2px solid var(--green)" data-action="ouvrirProcuration" data-id="${esc(b.id)}">${ic('plus', 20, 2.4)} Récupère aussi le colis de…</button>` : '') +
+      `<div class="preview ${isP(p.numero) ? 'prio' : ''}"><span>Numéro attribué</span><b>${esc(p.numero)}</b></div>` +
+      (p.statut !== STATUT_SERVI ? `<button type="button" class="big danger" data-action="annuler" data-num="${esc(p.numero)}">Annuler le pointage</button>` : '');
+  } else {
+    const n = nextNum(b.prioritaire);
+    foot = `<div class="preview ${b.prioritaire ? 'prio' : ''}"><span>Numéro qui sera attribué</span><b>${n}</b></div>
+      <button type="button" class="big ${b.prioritaire ? 'prio' : ''}" data-action="pointer" data-id="${esc(b.id)}">Attribuer le n° ${n}</button>` +
+      (S.passages.some(x => isP(x.numero) === !!b.prioritaire)
+        ? `<button type="button" class="fin-btn" data-action="ouvrirInsertion" data-id="${esc(b.id)}">${ic('plus', 18, 2.4)} Insérer plus haut dans la file (oubli)</button>` : '');
+  }
+
+  return `<header class="top">
+    <button type="button" class="iconbtn" data-action="go" data-view="${S.retour === 'benef' ? 'benef' : 'pointage'}" aria-label="Retour">${ic('back', 26)}</button>
+    <span class="toptitle">Fiche bénéficiaire</span>
+  </header>
+  <div class="ident">
+    <div class="av big ${b.prioritaire ? 'prio' : ''}" aria-hidden="true">${esc(initials(b))}</div>
+    <h1>${esc(fullName(b))}</h1>
+    ${b.prioritaire ? '<span class="badge">Prioritaire</span>' : ''}
+    ${tagDroits(b)}${tagDette(b)}
+    <span class="sub" style="font-size:15px">${statut}</span>
+  </div>
+  <div class="cards">
+    <div class="card"><span class="k">Prix du colis</span><span class="v">${euro(b.montant)}</span></div>
+    <div class="card"><span class="k">Foyer</span><span class="v">${b.foyer ? `${b.foyer} personne${b.foyer > 1 ? 's' : ''}` : '—'}</span></div>
+    <div class="card"><span class="k">Dette</span><span class="v" style="${aDette(b) ? 'color:#5B21B6' : ''}">${aDette(b) ? euro(b.dette) : 'Aucune'}</span></div>
+    <div class="card">
+      <span class="tl"><span class="k">Validité de l'aide</span>${conseil ? `<span class="sub ${etat === 'expire' ? 'expc' : 'soonc'}" style="font-weight:700">${conseil}</span>` : ''}</span>
+      ${validite}
+    </div>
+    <label class="card" for="fiche-prio">
+      <span class="tl"><b>Bénéficiaire prioritaire</b><span class="sub">${p ? 'Numéro déjà attribué aujourd’hui' : 'Passe devant la file, reçoit un numéro P'}</span></span>
+      <input id="fiche-prio" class="check" type="checkbox" ${b.prioritaire ? 'checked' : ''} ${p ? 'disabled' : ''}>
+    </label>
+  </div>
+  <div class="foot">${foot}
+    <button type="button" class="link" data-action="modifier" data-id="${esc(b.id)}">Modifier la fiche</button>
+    <button type="button" class="link danger-link" data-action="supprimer" data-id="${esc(b.id)}">Supprimer ce bénéficiaire</button>
+  </div>`;
+}
+
+/* ---------- 2 bis. Colis récupéré pour un absent ---------- */
+function ouvrirProcuration(id) {
+  S.procuration = { id }; S.queryP = '';
+  S.view = 'procuration'; render(); scrollTop();
+}
+function listeProcurationHtml() {
+  const t = benefOf(S.procuration.id);
+  const q = norm(S.queryP);
+  const libres = S.benef
+    .filter(b => b.id !== t.id && !passageOf(b.id))
+    .filter(b => !q || norm(`${b.nom} ${b.prenom}`).includes(q) || norm(`${b.prenom} ${b.nom}`).includes(q))
+    .sort((a, b) => norm(fullName(a)).localeCompare(norm(fullName(b)), 'fr'));
+  if (!libres.length) return `<p class="empty">${q ? 'Aucun bénéficiaire non pointé ne correspond.' : 'Tous les bénéficiaires sont déjà pointés.'}</p>`;
+  return libres.slice(0, 40).map(b => `<div class="row ${b.prioritaire ? 'prio' : ''}">
+      <div class="av ${b.prioritaire ? 'prio' : ''}" aria-hidden="true">${esc(initials(b))}</div>
+      <div class="row-main static"><span class="name">${esc(fullName(b))}</span>${b.prioritaire ? '<span class="badge">Prioritaire</span>' : ''}<span class="sub">${foyerTxt(b) ? foyerTxt(b) + ' · ' : ''}Colis ${euro(b.montant)}</span>${tagDroits(b)}${tagDette(b)}</div>
+      <button type="button" class="btn" data-action="choisirColis" data-id="${esc(b.id)}">Ajouter</button>
+    </div>`).join('') + (libres.length > 40 ? `<p class="more">+ ${libres.length - 40} autres : affinez la recherche</p>` : '');
+}
+function viewProcuration() {
+  const t = S.procuration && benefOf(S.procuration.id);
+  const p = t && passageOf(t.id);
+  if (!t || !p || p.recuperePar) { S.view = 'pointage'; return viewPointage(); }
+  return `<header class="top">
+    <button type="button" class="iconbtn" data-action="retourFiche" aria-label="Retour">${ic('back', 26)}</button>
+    <h1 class="h2">Colis d'un absent</h1>
+  </header>
+  <div class="ins-intro">
+    <b>N° ${esc(p.numero)} · ${esc(fullName(t))}</b>
+    <span class="sub">récupère aussi le colis de la personne choisie : un seul passage en caisse, les montants s'additionnent. Si l'absent est prioritaire, ils passent tous les deux en numéro P.</span>
+  </div>
+  <div class="search">
+    <label for="qp">Personne absente</label>
+    <div class="sbox">${ic('search', 22, 2)}<input id="qp" type="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Nom ou prénom…" value="${esc(S.queryP)}"></div>
+  </div>
+  <div class="list" id="listp">${listeProcurationHtml()}</div>`;
+}
+async function choisirColis(idAbsent) {
+  const t = S.procuration && benefOf(S.procuration.id);
+  const p = t && passageOf(t.id);
+  const a = benefOf(idAbsent);
+  if (!t || !p || !a || S.busy) return;
+  const passeP = a.prioritaire && !isP(p.numero);
+  if (passeP && !confirm(`${fullName(a)} est prioritaire : ${fullName(t)} passera en numéro P (prioritaire) et ne gardera pas le n° ${p.numero}. Continuer ?`)) return;
+  S.busy = true;
+  await chaine; // attend les enregistrements en cours
+  toast('Ajout du colis…');
+  try {
+    const r = await api('ajouterProcuration', p.numero, idAbsent);
+    S.view = 'fiche'; S.ficheId = t.id; S.procuration = null;
+    appliquer(r.etat);
+    toast(r.ancien ? `${fullName(t)} passe du n° ${r.ancien} au n° ${r.numero} (prioritaire) · colis de ${fullName(a)} ajouté`
+                   : `Colis de ${fullName(a)} ajouté au n° ${r.numero}`);
+  } catch (e) { toast(msg(e)); charger(true); }
+  finally { S.busy = false; }
+}
+async function retirerColis(idAbsent) {
+  const x = S.procurations.find(c => c.id === idAbsent);
+  if (!x || S.busy) return;
+  if (!confirm(`Retirer le colis de ${`${x.nom} ${x.prenom}`.trim()} ? Cette personne ne sera plus pointée aujourd'hui.`)) return;
+  S.busy = true;
+  await chaine;
+  try {
+    appliquer(await api('retirerProcuration', idAbsent));
+    toast('Colis retiré');
+  } catch (e) { toast(msg(e)); charger(true); }
+  finally { S.busy = false; }
+}
+
+/* ---------- 3. File d'attente ---------- */
+// Plus la liste est longue, plus les lignes sont compactes (on en voit davantage sans faire défiler)
+function densite(n) { return n > 14 ? 'compact tres-compact' : n > 6 ? 'compact' : ''; }
+
+/* ---------- Modifier l'ordre de la file (glisser-déposer + flèches) ---------- */
+function ouvrirReorg() {
+  const attente = S.passages.filter(p => p.statut !== STATUT_SERVI).sort(cmpQueue);
+  S.reorg = { ordre: attente.map(p => p.numero) };
+  render(); scrollTop();
+}
+// Numéro que chaque personne aura après enregistrement : la série garde ses numéros, dans le nouvel ordre
+function numerosApres() {
+  const res = {};
+  [true, false].forEach(serieP => {
+    const groupe = S.reorg.ordre.filter(n => isP(n) === serieP);
+    const tries = groupe.slice().sort((a, b) => numVal(a) - numVal(b));
+    groupe.forEach((n, i) => { res[n] = tries[i]; });
+  });
+  return res;
+}
+function viewReorg() {
+  const apres = numerosApres();
+  const parNum = {}; S.passages.forEach(p => { parNum[p.numero] = p; });
+  const ligne = (n, i, groupe, total) => {
+    const p = parNum[n]; if (!p) return '';
+    const change = apres[n] !== n;
+    return `<div class="reorg-ligne ${isP(n) ? 'prio' : ''}" data-num="${esc(n)}" data-groupe="${groupe}">
+      <button type="button" class="poignee" aria-label="Faire glisser ${esc(`${p.nom} ${p.prenom}`.trim())}">${ic('poignee', 22, 2.4)}</button>
+      <span class="qnum ${isP(n) ? 'prio' : ''}">${esc(apres[n])}</span>
+      <span class="reorg-texte"><span class="name">${esc(`${p.nom} ${p.prenom}`.trim())}</span>
+        <span class="sub">${change ? `<b class="soonc">avant : n° ${esc(n)}</b> · ` : ''}arrivée ${heure(p.arrivee)}</span></span>
+      <span class="fleches">
+        <button type="button" data-action="monter" data-num="${esc(n)}" aria-label="Monter" ${i === 0 ? 'disabled' : ''}>${ic('haut', 18, 2.6)}</button>
+        <button type="button" data-action="descendre" data-num="${esc(n)}" aria-label="Descendre" ${i === total - 1 ? 'disabled' : ''}>${ic('bas', 18, 2.6)}</button>
+      </span>
+    </div>`;
+  };
+  const prio = S.reorg.ordre.filter(isP), autres = S.reorg.ordre.filter(n => !isP(n));
+  const modifie = Object.keys(apres).some(n => apres[n] !== n);
+  return `<header class="top">
+    <button type="button" class="iconbtn" data-action="reorgAnnuler" aria-label="Annuler">${ic('close', 24)}</button>
+    <h1 class="h2">Modifier l'ordre</h1>
+  </header>
+  <p class="ins-intro"><span class="sub">Faites glisser une personne avec ${ic('poignee', 16, 2.4)}, ou utilisez les flèches. Les numéros suivent le nouvel ordre ; les prioritaires restent entre eux.</span></p>
+  ${prio.length ? `<p class="sous-titre" style="margin:0 20px 6px">Prioritaires</p><div class="list reorg-liste" data-groupe="P">${prio.map((n, i) => ligne(n, i, 'P', prio.length)).join('')}</div>` : ''}
+  ${autres.length ? `<p class="sous-titre" style="margin:6px 20px">${prio.length ? 'Autres' : 'File d\u2019attente'}</p><div class="list reorg-liste" data-groupe="N">${autres.map((n, i) => ligne(n, i, 'N', autres.length)).join('')}</div>` : ''}
+  <div class="reorg-pied">
+    <button type="button" class="fin-btn" style="flex:1 1 0" data-action="reorgAnnuler">Annuler</button>
+    <button type="button" class="big" style="flex:2 1 0;height:52px;font-size:17px" data-action="reorgEnregistrer" ${modifie ? '' : 'disabled'}>Enregistrer l'ordre</button>
+  </div>`;
+}
+function deplacerReorg(num, sens) {
+  const o = S.reorg.ordre, i = o.indexOf(num);
+  let j = i + sens;
+  while (j >= 0 && j < o.length && isP(o[j]) !== isP(num)) j += sens; // reste dans sa série
+  if (i < 0 || j < 0 || j >= o.length) return;
+  [o[i], o[j]] = [o[j], o[i]];
+  const y = $app.scrollTop; render(); $app.scrollTop = y;
+}
+async function enregistrerReorg() {
+  if (!S.reorg || S.busy) return;
+  S.busy = true;
+  await chaine;
+  try {
+    const r = await api('reordonnerFile', S.reorg.ordre);
+    S.reorg = null; S.tab = 'attente';
+    appliquer(r.etat);
+    toast(`Ordre enregistré · ${r.changes} numéro(s) modifié(s)`);
+  } catch (e) {
+    toast(msg(e));
+    if (/a changé/.test(msg(e))) { S.reorg = null; charger(true); }
+  } finally { S.busy = false; }
+}
+
+// Glisser-déposer au doigt ou à la souris (poignée ⠿)
+let glisse = null;
+$app.addEventListener('pointerdown', ev => {
+  const h = ev.target.closest('.poignee');
+  if (!h || !S.reorg) return;
+  ev.preventDefault();
+  const ligne = h.closest('.reorg-ligne');
+  glisse = { ligne, groupe: ligne.dataset.groupe };
+  try { h.setPointerCapture(ev.pointerId); } catch (_) {}
+  ligne.classList.add('glisse');
+});
+$app.addEventListener('pointermove', ev => {
+  if (!glisse) return;
+  ev.preventDefault();
+  const y = ev.clientY;
+  const lignes = [...$app.querySelectorAll(`.reorg-ligne[data-groupe="${glisse.groupe}"]`)];
+  for (const l of lignes) {
+    if (l === glisse.ligne) continue;
+    const b = l.getBoundingClientRect();
+    if (y > b.top && y < b.bottom) { l.parentNode.insertBefore(glisse.ligne, y < b.top + b.height / 2 ? l : l.nextSibling); break; }
+  }
+  const zone = $app.getBoundingClientRect(); // défilement automatique près des bords
+  if (y < zone.top + 70) $app.scrollTop -= 10; else if (y > zone.bottom - 110) $app.scrollTop += 10;
+});
+function finGlisse() {
+  if (!glisse) return;
+  glisse.ligne.classList.remove('glisse');
+  glisse = null;
+  S.reorg.ordre = [...$app.querySelectorAll('.reorg-ligne')].map(l => l.dataset.num);
+  const y = $app.scrollTop; render(); $app.scrollTop = y;
+}
+$app.addEventListener('pointerup', finGlisse);
+$app.addEventListener('pointercancel', finGlisse);
+
+function rowQueue(p) {
+  const prio = isP(p.numero);
+  const servi = p.statut === STATUT_SERVI;
+  const bq = benefOf(p.id);
+  const fo = foyerTxt(bq) ? ` · ${foyerTxt(bq)}` : '';
+  const sub = (servi ? `Servi à ${heure(p.servi)}` : (prio ? `Prioritaire · arrivée ${heure(p.arrivee)}` : `Arrivée ${heure(p.arrivee)}`)) + fo;
+  const action = servi
+    ? `<button type="button" class="btn sm" data-action="remettre" data-num="${esc(p.numero)}" aria-label="Remettre le n° ${esc(p.numero)} en attente">Remettre en attente</button>`
+    : `<button type="button" class="btn sm" data-action="servi" data-num="${esc(p.numero)}" aria-label="N° ${esc(p.numero)} en attente : appuyer pour le marquer comme servi">En attente</button>`;
+  const nouveau = S.nouveaux && S.nouveaux.has(p.numero) ? 'nouveau' : '';
+  return `<div class="row ${prio && !servi ? 'prio' : ''} ${nouveau}">
+    <span class="qnum ${prio ? 'prio' : ''}">${esc(p.numero)}</span>
+    <div class="row-main static"><span class="name">${esc(`${p.nom} ${p.prenom}`.trim())}</span><span class="sub">${sub}${colisDe(p).length ? ' · total ' + euro(montantTotal(p)) : ''}</span>${colisHtml(p)}${tagHorsListe(p)}${tagDroits(bq)}${tagDette(bq)}</div>
+    ${action}</div>`;
+}
+
+function viewFile() {
+  if (S.reorg) return viewReorg();
+  const attente = S.passages.filter(p => p.statut !== STATUT_SERVI).sort(cmpQueue);
+  const servis = S.passages.filter(p => p.statut === STATUT_SERVI).sort((a, b) => (b.servi || '').localeCompare(a.servi || ''));
+  const next = attente[0];
+
+  let nextHtml;
+  if (S.tab === 'servis') {
+    // Onglet « Servis » : résumé des personnes déjà servies (pas de « prochain à appeler »)
+    const dernier = servis[0];
+    const detail = dernier
+      ? `Dernier servi : n° ${esc(dernier.numero)} · ${esc(`${dernier.nom} ${dernier.prenom}`.trim())} à ${heure(dernier.servi)}`
+      : "Personne n'a encore été servi aujourd'hui";
+    nextHtml = `<section class="next" style="background:var(--green-d)" aria-label="Passages en caisse OK">
+      <div class="who"><span class="num" style="color:var(--green-d)">${servis.length}</span>
+        <div class="wd"><span class="n">Passage${servis.length > 1 ? 's' : ''} en caisse OK</span><span class="d">${detail}</span></div></div>
+    </section>`;
+  } else if (next) {
+    const total = montantTotal(next);
+    const details = [isP(next.numero) ? 'Prioritaire' : '', foyerTxt(benefOf(next.id)), total !== null ? (colisDe(next).length ? `Total ${euro(total)}` : euro(total)) : '']
+      .filter(Boolean).join(' · ') || `Arrivée ${heure(next.arrivee)}`;
+    const tags = colisHtml(next) + tagHorsListe(next) + tagDroits(benefOf(next.id)) + tagDette(benefOf(next.id));
+    nextHtml = `<section class="next" aria-label="Prochain à appeler">
+      <span class="lbl">Prochain à appeler</span>
+      <div class="who"><span class="num ${isP(next.numero) ? 'prio' : ''}">${esc(next.numero)}</span>
+        <div class="wd"><span class="n">${esc(`${next.nom} ${next.prenom}`.trim())}</span><span class="d">${esc(details)}</span>${tags ? `<div class="tags">${tags}</div>` : ''}</div></div>
+      <button type="button" data-action="servi" data-num="${esc(next.numero)}">${ic('check', 20, 2.6)} Marquer comme servi</button>
+    </section>`;
+  } else {
+    nextHtml = `<section class="next vide" aria-label="Prochain à appeler"><span class="lbl">Prochain à appeler</span><span class="n">Personne en attente</span></section>`;
+  }
+
+  // En attente : le « prochain » est déjà dans la carte du haut, la liste montre la suite
+  const liste = S.tab === 'attente' ? attente.slice(1) : servis;
+  const lignes = liste.length
+    ? (S.tab === 'attente' ? `<p class="sous-titre">Ensuite · ${liste.length}</p>` : '') + liste.map(rowQueue).join('')
+    : `<p class="empty">${S.tab === 'attente' ? (attente.length ? 'Personne d\u2019autre en attente.' : 'La file est vide.') : "Personne n'a encore été servi."}</p>`;
+
+  // Boutons du rapport en haut de l'écran, toujours accessibles sans faire défiler
+  const actionsRapport = S.passages.length
+    ? `<button type="button" class="btn-rapport" data-action="cloturer" aria-label="Clôturer la distribution et créer le rapport PDF">${ic('doc', 18)} Rapport PDF</button>` +
+      (S.dernierRapport ? `<button type="button" class="lien-rapport" data-action="ouvrirRapport">Voir le rapport du jour</button>` : '')
+    : '';
+  return `${header("File d'attente", actionsRapport)}
+  ${nextHtml}
+  <div class="tabs" role="tablist" aria-label="Filtrer la file">
+    <button type="button" role="tab" aria-selected="${S.tab === 'attente'}" data-action="tab" data-tab="attente">En attente · ${attente.length}</button>
+    <button type="button" role="tab" aria-selected="${S.tab === 'servis'}" data-action="tab" data-tab="servis">Servis · ${servis.length}</button>
+  </div>
+  ${S.tab === 'attente' && attente.length >= 2 ? `<div class="fin-file" style="padding-bottom:6px"><button type="button" class="fin-btn" data-action="reorg">${ic('deplacer', 18)} Modifier l'ordre de la file</button></div>` : ''}
+  <div class="list list-file ${densite(liste.length)}">${lignes}</div>
+  ${S.passages.length ? `<div class="fin-file ${densite(liste.length) ? 'serre' : ''}">
+    <button type="button" class="fin-btn" data-action="cloturer">${ic('doc', 18)} Clôturer · rapport PDF</button>
+    ${S.dernierRapport ? `<button type="button" class="fin-btn" data-action="ouvrirRapport">${ic('doc', 18)} Voir le rapport du jour</button>` : ''}
+    <button type="button" class="fin-btn danger" data-action="reinit">Réinitialiser la file</button>
+  </div>` : ''}
+  ${nav()}`;
+}
+
+/* ---------- 4. Nouveau / modifier ---------- */
+function openForm(b, prefill) {
+  const retour = S.view === 'benef' ? 'benef' : 'pointage';
+  if (b) {
+    S.edit = { id: b.id, nom: b.nom, prenom: b.prenom, montant: b.montant, validite: b.validite, prioritaire: b.prioritaire, foyer: b.foyer, foyerCalcule: !!b.foyerCalcule, dette: b.dette, pointer: false, erreur: '', retour };
+  } else {
+    const mots = String(prefill || '').trim().split(/\s+/);
+    // Depuis l'écran Bénéficiaires, on ne pointe pas par défaut
+    S.edit = { id: null, nom: mots[0] || '', prenom: mots.slice(1).join(' '), montant: S.prixNouveau, validite: '', prioritaire: false, foyer: null, dette: null, pointer: retour !== 'benef', erreur: '', retour };
+  }
+  S.view = 'form';
+  render(); scrollTop();
+  const f = el(S.edit.nom ? 'f-prenom' : 'f-nom'); if (f) f.focus();
+}
+
+function saveLabel() {
+  const e = S.edit;
+  if (e.id) return 'Enregistrer les modifications';
+  const prio = el('f-prio') ? el('f-prio').checked : e.prioritaire;
+  const pt = el('f-pointer') ? el('f-pointer').checked : e.pointer;
+  return pt ? `Enregistrer et attribuer le n° ${nextNum(prio)}` : 'Enregistrer';
+}
+
+function viewForm() {
+  const e = S.edit;
+  const isNew = !e.id;
+  const montant = (e.montant === null || e.montant === undefined || e.montant === '') ? '' : String(e.montant).replace('.', ',');
+  const fermer = isNew
+    ? `<button type="button" class="iconbtn" data-action="go" data-view="${e.retour}" aria-label="Fermer">${ic('close', 24)}</button>`
+    : `<button type="button" class="iconbtn" data-action="fiche" data-id="${esc(e.id)}" aria-label="Fermer et revenir à la fiche">${ic('close', 24)}</button>`;
+  return `<header class="top">${fermer}<h1 class="h2">${isNew ? 'Nouveau bénéficiaire' : 'Modifier la fiche'}</h1>
+    ${isNew ? '<button type="button" class="toplink" data-action="import" aria-label="Importer une liste">Importer</button>' : ''}</header>
+  <form id="f" class="form" novalidate>
+    <div class="field"><label for="f-nom">Nom</label>
+      <input id="f-nom" autocomplete="off" autocapitalize="words" value="${esc(e.nom)}"></div>
+    <div class="field"><label for="f-prenom">Prénom</label>
+      <input id="f-prenom" autocomplete="off" autocapitalize="words" value="${esc(e.prenom)}"></div>
+    <div class="grid2">
+      <div class="field"><label for="f-montant">Prix du colis</label>
+        <input id="f-montant" inputmode="decimal" placeholder="0,00 €" value="${esc(montant)}"></div>
+      <div class="field"><label for="f-validite">Aide valide jusqu'au</label>
+        <input id="f-validite" type="date" value="${esc(e.validite)}"></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label for="f-foyer">Foyer (nb de pers.)</label>
+        <input id="f-foyer" type="number" inputmode="numeric" min="0" max="30" step="1" placeholder="ex. 4" value="${esc(vide(e.foyer))}" ${e.foyerCalcule ? 'disabled aria-describedby="f-foyer-aide"' : ''}>
+        ${e.foyerCalcule ? '<span class="sub" id="f-foyer-aide">Calculé dans le Google Sheets (tranches d\u2019âge)</span>' : ''}</div>
+      <div class="field"><label for="f-dette">Dette</label>
+        <input id="f-dette" inputmode="decimal" placeholder="0,00 €" value="${esc(vide(e.dette).replace('.', ','))}"></div>
+    </div>
+    <label class="toggle" for="f-prio">
+      <span class="tl"><b>Bénéficiaire prioritaire</b><span class="sub">Passe devant la file à chaque distribution</span></span>
+      <input id="f-prio" class="check" type="checkbox" ${e.prioritaire ? 'checked' : ''}>
+    </label>
+    ${isNew ? `<label class="inline" for="f-pointer"><input id="f-pointer" type="checkbox" ${e.pointer ? 'checked' : ''}> Pointer son arrivée tout de suite</label>` : ''}
+    <p class="errmsg" id="f-err" role="alert">${esc(e.erreur || '')}</p>
+    <div class="foot">
+      <button type="submit" class="big" id="f-save">${saveLabel()}</button>
+      ${isNew
+        ? "<p class=\"note\">La fiche est ajoutée au Google Sheets de l'équipe</p>"
+        : `<button type="button" class="link danger-link" data-action="supprimer" data-id="${esc(e.id)}">Supprimer ce bénéficiaire</button>`}
+    </div>
+  </form>`;
+}
+
+/* ---------- 5. Liste des bénéficiaires (gestion) ---------- */
+function rowGestion(b) {
+  const infos = [];
+  if (b.foyer) infos.push(`foyer ${b.foyer}`);
+  if (b.montant !== null && b.montant !== undefined) infos.push(euro(b.montant));
+  const tag = tagDroits(b);
+  if (!tag) infos.push(b.validite ? `valide jusqu'au ${dateFr(b.validite)}` : 'validité non renseignée');
+  return `<div class="row">
+    <div class="av ${b.prioritaire ? 'prio' : ''}" aria-hidden="true">${esc(initials(b))}</div>
+    <button type="button" class="row-main" data-action="fiche" data-id="${esc(b.id)}" aria-label="Ouvrir la fiche de ${esc(fullName(b))}">
+      <span class="name">${esc(fullName(b))}</span>${b.prioritaire ? '<span class="badge">Prioritaire</span>' : ''}
+      ${infos.length ? `<span class="sub">${infos.join(' · ')}</span>` : ''}${tag}${tagDette(b)}
+    </button>
+    <button type="button" class="btn sm" data-action="modifier" data-id="${esc(b.id)}">Modifier</button>
+  </div>`;
+}
+
+function listeGestionHtml() {
+  if (!S.benef.length) return '<p class="empty">La liste est vide. Importez votre liste actuelle ou ajoutez une personne.</p>';
+  const q = norm(S.queryB);
+  const aRenouveler = S.filtreB === 'renouveler';
+  const items = S.benef
+    .filter(b => !q || norm(`${b.nom} ${b.prenom}`).includes(q) || norm(`${b.prenom} ${b.nom}`).includes(q))
+    .filter(b => !aRenouveler || ['expire', 'bientot'].includes(etatDroits(b)))
+    .sort(aRenouveler
+      ? (a, b) => a.validite.localeCompare(b.validite) // les plus urgents d'abord
+      : (a, b) => norm(fullName(a)).localeCompare(norm(fullName(b)), 'fr'));
+  if (!items.length) {
+    return aRenouveler && !q
+      ? '<p class="empty">Aucune aide expirée ou à renouveler dans le mois.</p>'
+      : `<p class="empty">Personne ne correspond à « ${esc(S.queryB)} ».</p>`;
+  }
+  const max = 100;
+  return items.slice(0, max).map(rowGestion).join('') +
+    (items.length > max ? `<p class="more">+ ${items.length - max} autres : affinez la recherche</p>` : '');
+}
+
+// Infos de synchronisation sur UNE ligne ; le détail s'ouvre en touchant la ligne
+function infoSynchro() {
+  const court = S.derniereSynchro
+    ? S.derniereSynchro.split(' – ')[0].replace(/\/20(\d\d) /, ' ').replace(/\/\d{4}/, '')
+    : 'jamais';
+  const auto = S.synchroAuto ? S.synchroAuto.replace('chaque ', '').replace(' vers ', ' ') : 'désactivée';
+  return `<details class="info-synchro${S.erreurSynchroAuto ? ' erreur' : ''}">
+    <summary>${ic(S.erreurSynchroAuto ? 'warn' : 'sync', 14, 2.2)} ${S.erreurSynchroAuto ? 'Échec de la synchro automatique' : `Synchro : ${esc(court)} · auto ${esc(auto)}`}</summary>
+    <div class="detail">
+      <span>Dernière synchronisation : ${esc(S.derniereSynchro || 'jamais')}</span>
+      <span>Synchronisation automatique : ${esc(S.synchroAuto || 'non activée')}</span>
+      ${S.erreurSynchroAuto ? `<span class="expc">Échec le ${esc(S.erreurSynchroAuto)}</span>` : ''}
+    </div>
+  </details>`;
+}
+
+function viewBenef() {
+  const nbPrio = S.benef.filter(b => b.prioritaire).length;
+  const nbExp = S.benef.filter(b => etatDroits(b) === 'expire').length;
+  const nbRenouv = nbExp + S.benef.filter(b => etatDroits(b) === 'bientot').length;
+  return `${header('Bénéficiaires')}
+  <div class="actions actions-3">
+    <button type="button" class="btn" data-action="nouveau">${ic('plus', 18, 2.4)} Nouveau</button>
+    <button type="button" class="btn sm" data-action="import">${ic('upload', 18)} Importer</button>
+    <button type="button" class="btn sm" data-action="synchro" aria-label="Synchroniser avec le fichier Excel">${ic('sync', 18)} Synchro</button>
+  </div>
+  ${infoSynchro()}
+  <div class="search">
+    <label for="qb">Rechercher dans la liste</label>
+    <div class="sbox">${ic('search', 22, 2)}<input id="qb" type="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Nom ou prénom…" value="${esc(S.queryB)}"></div>
+  </div>
+  <div class="filters" role="group" aria-label="Filtrer la liste">
+    <button type="button" data-action="filtreB" data-f="tous" aria-pressed="${S.filtreB !== 'renouveler'}">Tous · ${S.benef.length}</button>
+    <button type="button" data-action="filtreB" data-f="renouveler" aria-pressed="${S.filtreB === 'renouveler'}">À renouveler · ${nbRenouv}</button>
+  </div>
+  <p class="count">${S.benef.length} bénéficiaire(s) · dont ${nbPrio} prioritaire(s)${nbExp ? ` · ${nbExp} aide(s) expirée(s)` : ''}</p>
+  <div class="list" id="listb">${listeGestionHtml()}</div>
+  <p class="more">Version de l'application : ${VERSION_APPLI}</p>
+  <button type="button" class="link" style="margin:0 20px 12px" data-action="deconnexion">Se déconnecter de ce téléphone</button>
+  ${S.benef.length ? `<button type="button" class="link danger-link" style="margin:0 20px 12px" data-action="vider">Supprimer toute la liste</button>` : ''}
+  ${nav()}`;
+}
+
+function ouvrirRapport(url) {
+  const w = window.open(url, '_blank');
+  if (!w) toast('Le rapport est enregistré dans Google Drive, dossier « Rapports distribution ».');
+}
+
+async function cloturer() {
+  if (S.busy) return;
+  await chaine; // attend la fin des enregistrements en cours
+  const servisP = S.passages.filter(p => p.statut === STATUT_SERVI);
+  const servis = servisP.length;
+  const procu = servisP.reduce((n, p) => n + colisDe(p).length, 0);
+  const attente = S.passages.length - servis;
+  const avert = attente ? `\n\nAttention : ${attente} personne(s) encore en attente apparaîtront comme « non servies ».` : '';
+  if (!confirm(`Clôturer la distribution et créer le rapport PDF ?\n\n${servis} personne(s) servie(s)${procu ? ` + ${procu} colis récupéré(s) pour des absents` : ''}.${avert}\n\nLa file d'attente n'est pas modifiée.`)) return;
+  S.busy = true;
+  toast('Création du rapport PDF… (quelques secondes)');
+  try {
+    const r = await api('cloturerDistribution');
+    appliquer(r.etat);
+    const mail = r.emailErreur ? ` · e-mail NON envoyé : ${r.emailErreur}`
+      : r.emailDestinataires ? ` · envoyé par e-mail (${r.emailDestinataires} destinataire${r.emailDestinataires > 1 ? 's' : ''})` : '';
+    toast(`Rapport créé : ${r.servis} servie(s), total ${euro(r.totalColis)}${mail}`, { label: 'Ouvrir', fn: () => ouvrirRapport(r.url) });
+  } catch (e) { toast(msg(e)); }
+  finally { S.busy = false; }
+}
+
+async function reinitFile() {
+  if (S.busy) return;
+  await chaine; // attend la fin des enregistrements en cours
+  const n = S.passages.length;
+  const att = S.passages.filter(p => p.statut !== STATUT_SERVI).length;
+  if (!confirm(`Réinitialiser la file d'attente ?\n\n${n} pointage(s) d'aujourd'hui seront annulés (dont ${att} en attente) et la numérotation repartira à 1 et P1.\n\nLes lignes restent dans l'onglet « Passages » pour l'historique.`)) return;
+  S.busy = true;
+  try {
+    const r = await api('reinitialiserFile', 'RECOMMENCER');
+    S.tab = 'attente'; S.view = 'file';
+    appliquer(r.etat);
+    toast(`File réinitialisée (${r.annules} pointage(s) annulé(s))`);
+  } catch (e) { toast(msg(e)); }
+  finally { S.busy = false; }
+}
+
+function pointerRapide() {
+  const mots = S.query.trim().split(/\s+/);
+  // NOM en majuscules, Prénom avec une majuscule (comme dans la fiche caisse)
+  const nom = (mots[0] || '').toUpperCase();
+  const prenom = mots.slice(1).map(m => m.charAt(0).toUpperCase() + m.slice(1).toLowerCase()).join(' ');
+  if (!nom) return;
+  pointerImmediat({ id: 'HORS-local-' + Date.now(), nom, prenom, prioritaire: false, montant: S.prixNouveau },
+    () => api('pointerRapide', nom, prenom),
+    numero => `<b>N° ${esc(numero)}</b> · ${esc(`${nom} ${prenom}`.trim())} · hors liste · ${euro(S.prixNouveau)}`);
+}
+
+async function synchroniser() {
+  if (S.busy) return;
+  await chaine; // attend la fin des enregistrements en cours
+  S.busy = true;
+  const btns = document.querySelectorAll('[data-action="synchro"]');
+  btns.forEach(b => { b.disabled = true; b.textContent = 'Synchronisation en cours…'; });
+  toast('Lecture du fichier Excel… (jusqu\u2019à 30 secondes)');
+  try {
+    const r = await api('synchroniserAvecExcel');
+    appliquer(r.etat);
+    const parties = [`${r.ajoutes} ajoutée(s)`, `${r.misAJour} mise(s) à jour`];
+    if (r.gardes > 0) parties.push(`${r.gardes} gardée(s) (absentes du fichier)`);
+    toast(`Liste synchronisée : ${parties.join(', ')}`);
+  } catch (e) { toast(msg(e)); render(); }
+  finally { S.busy = false; }
+}
+
+async function viderListe() {
+  if (S.busy) return;
+  const n = S.benef.length;
+  const saisie = prompt(`Supprimer les ${n} bénéficiaires de la liste ?\n\nL'historique des passages est conservé.\nPour confirmer, tapez SUPPRIMER :`);
+  if (saisie === null) return;
+  if (saisie.trim().toUpperCase() !== 'SUPPRIMER') { toast('Suppression annulée : le mot saisi ne correspond pas.'); return; }
+  S.busy = true;
+  try {
+    const etat = await api('viderBeneficiaires', 'SUPPRIMER');
+    S.queryB = ''; S.filtreB = 'tous'; S.view = 'benef';
+    appliquer(etat);
+    toast(`Liste supprimée (${n} bénéficiaire(s))`);
+  } catch (e) { toast(msg(e)); }
+  finally { S.busy = false; }
+}
+
+async function supprimer(id) {
+  if (S.busy) return;
+  const b = S.benef.find(x => x.id === id);
+  if (!b) return;
+  if (!confirm(`Supprimer définitivement ${fullName(b)} de la liste ?\n\nL'historique de ses passages reste dans le Google Sheets.`)) return;
+  S.busy = true;
+  try {
+    const etat = await api('supprimerBeneficiaire', id);
+    S.view = S.retour === 'benef' ? 'benef' : 'pointage';
+    S.ficheId = null;
+    appliquer(etat);
+    toast(`${fullName(b)} a été supprimé(e)`);
+  } catch (e) { toast(msg(e)); }
+  finally { S.busy = false; }
+}
+
+/* ---------- 6. Import d'une liste ---------- */
+function openImport() {
+  const retour = S.view === 'form' && S.edit ? S.edit.retour : (S.view === 'benef' ? 'benef' : 'pointage');
+  S.imp = { texte: '', nomFichier: '', res: null, retour };
+  S.view = 'import';
+  render(); scrollTop();
+}
+
+// Découpe un texte collé depuis Excel/Sheets (tabulations) ou un CSV (; ou ,)
+function parseTableau(texte) {
+  texte = String(texte || '').replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+  const premiere = texte.split('\n').find(l => l.trim()) || '';
+  const sep = ['\t', ';', ','].map(s => [s, premiere.split(s).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const lignes = [];
+  let row = [], cell = '', guillemets = false;
+  for (let i = 0; i < texte.length; i++) {
+    const c = texte[i];
+    if (guillemets) {
+      if (c === '"') { if (texte[i + 1] === '"') { cell += '"'; i++; } else guillemets = false; }
+      else cell += c;
+    } else if (c === '"' && cell === '') guillemets = true;
+    else if (c === sep) { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell); lignes.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); lignes.push(row); }
+  return lignes.map(r => r.map(c => c.trim()));
+}
+
+function isoDate(y, m, d) {
+  const Y = Number(y), M = Number(m), D = Number(d);
+  if (!Y || M < 1 || M > 12 || D < 1 || D > 31) return '';
+  return `${Y}-${String(M).padStart(2, '0')}-${String(D).padStart(2, '0')}`;
+}
+function parseDate(s) {
+  s = String(s || '').trim();
+  let m;
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return isoDate(m[1], m[2], m[3]);
+  if ((m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/))) return isoDate(m[3].length === 2 ? '20' + m[3] : m[3], m[2], m[1]);
+  if (/^\d{5}$/.test(s)) { // date Excel en nombre de jours
+    const d = new Date(Math.round((Number(s) - 25569) * 86400000));
+    return isNaN(d) ? '' : d.toISOString().slice(0, 10);
+  }
+  return '';
+}
+
+function analyserListe(texte) {
+  const lignes = parseTableau(texte);
+  const premiere = lignes.findIndex(r => r.some(c => c));
+  if (premiere === -1) return { erreur: 'Aucune donnée trouvée. Collez votre tableau ou choisissez un fichier.' };
+
+  // La ligne de titres peut être précédée de lignes de présentation (titre, date, légende…)
+  let ligneTitres = premiere;
+  for (let i = premiere; i < Math.min(lignes.length, premiere + 15); i++) {
+    if (lignes[i].some(c => /^nom\b/.test(norm(c)) || norm(c) === 'nom')) { ligneTitres = i; break; }
+  }
+  const entete = lignes[ligneTitres].map(norm);
+  const trouve = (cherche, exclut = []) =>
+    entete.findIndex(h => cherche.some(t => h.includes(t)) && !exclut.some(t => h.includes(t)));
+
+  let col, debut, combine = false;
+  const iNom = trouve(['nom'], ['prenom']);
+  const iPrenom = trouve(['prenom']);
+  if (iNom !== -1 || iPrenom !== -1) {
+    debut = ligneTitres + 1;
+    col = {
+      nom: iNom !== -1 ? iNom : iPrenom,
+      prenom: iNom !== -1 ? iPrenom : -1,
+      montant: trouve(['montant', 'prix', 'tarif', 'particip', 'somme', 'colis'], ['total', 'paye']),
+      validite: trouve(['valid', 'echeance', 'expir', 'fin', 'date'], ['naissance', 'creat', 'inscri']),
+      prio: trouve(['priori']),
+      foyer: trouve(['foyer', 'nb pers', 'personnes']),
+      dette: trouve(['dette'])
+    };
+    combine = iNom === -1; // une seule colonne « Nom et prénom »
+  } else {
+    debut = premiere; // pas de ligne de titres : ordre Nom, Prénom, Montant, Validité, Prioritaire
+    col = { nom: 0, prenom: 1, montant: 2, validite: 3, prio: 4, foyer: 5, dette: 6 };
+  }
+
+  const res = [], avert = [];
+  lignes.slice(debut).forEach((r, i) => {
+    const n = i + debut + 1;
+    const get = j => (j >= 0 && j < r.length ? r[j] : '');
+    let nom = get(col.nom), prenom = get(col.prenom);
+    if (combine) { const mots = nom.split(/\s+/); nom = mots[0] || ''; prenom = mots.slice(1).join(' '); }
+    if (!nom && !prenom) return;
+    if (!nom) { avert.push(`Ligne ${n} : nom manquant, ligne ignorée`); return; }
+
+    let montant = null;
+    const ms = get(col.montant);
+    if (ms) {
+      const v = parseMontant(ms);
+      if (isNaN(v) || v < 0) avert.push(`Ligne ${n} : montant « ${ms} » non reconnu`);
+      else montant = v;
+    }
+
+    let validite = '';
+    const vs = get(col.validite);
+    if (vs) { validite = parseDate(vs); if (!validite) avert.push(`Ligne ${n} : date « ${vs} » non reconnue`); }
+
+    let prioritaire = null;
+    const ps = get(col.prio);
+    // « P », « P* », « p? », « P si Mr », « Oui », « X »… = prioritaire ; « Non », « N », « 0 » = non
+    if (col.prio >= 0 && ps !== '') prioritaire = /^(o|x|1|true|vrai|yes|y|p)/.test(norm(ps));
+    else if (col.prio >= 0 && debut > premiere) prioritaire = false;
+
+    let foyer = null;
+    const fs = get(col.foyer);
+    if (fs) { const v = Number(String(fs).replace(',', '.')); if (isNaN(v) || v < 0) avert.push(`Ligne ${n} : foyer « ${fs} » non reconnu`); else foyer = Math.round(v); }
+
+    let dette = null;
+    const ds = get(col.dette);
+    if (ds) { const v = parseMontant(ds); if (isNaN(v) || v < 0) avert.push(`Ligne ${n} : dette « ${ds} » non reconnue`); else dette = v; }
+
+    res.push({ nom, prenom, montant, validite, prioritaire, foyer, dette });
+  });
+
+  if (!res.length) return { erreur: 'Aucune personne trouvée dans ces données.', avert };
+
+  const connus = new Set(S.benef.map(b => norm(`${b.nom} ${b.prenom}`)));
+  const vus = new Set();
+  let nouveaux = 0, existants = 0;
+  res.forEach(l => {
+    const k = norm(`${l.nom} ${l.prenom}`);
+    if (vus.has(k)) return;
+    vus.add(k);
+    if (connus.has(k)) existants++; else nouveaux++;
+  });
+
+  const noms = { nom: combine ? 'Nom et prénom' : 'Nom', prenom: 'Prénom', montant: 'Prix du colis', validite: 'Validité', prio: 'Prioritaire', foyer: 'Foyer', dette: 'Dette' };
+  const colonnes = debut > premiere
+    ? 'Colonnes lues : ' + Object.keys(noms).filter(k => col[k] >= 0).map(k => noms[k]).join(', ')
+    : 'Pas de ligne de titres : colonnes lues dans l’ordre Nom, Prénom, Prix, Validité, Prioritaire, Foyer, Dette';
+
+  return { lignes: res, avert, nouveaux, existants, colonnes };
+}
+
+function viewImport() {
+  const I = S.imp;
+  const r = I.res;
+  let resultat = '';
+  if (r && r.erreur) {
+    resultat = `<p class="errmsg" role="alert">${esc(r.erreur)}</p>`;
+  } else if (r) {
+    const avert = r.avert.length
+      ? `<ul class="warnlist">${r.avert.slice(0, 6).map(a => `<li>${esc(a)}</li>`).join('')}${r.avert.length > 6 ? `<li>… et ${r.avert.length - 6} autre(s)</li>` : ''}</ul>`
+      : '';
+    resultat = `<div class="card col" role="status">
+        <b style="font-size:18px">${r.nouveaux + r.existants} personne(s) trouvée(s)</b>
+        <span class="sub" style="font-size:15px">${r.nouveaux} nouvelle(s) · ${r.existants} déjà dans la liste (mises à jour si besoin)</span>
+        <span class="sub">${esc(r.colonnes)}</span>
+        ${avert}
+      </div>
+      <div class="tablebox"><table>
+        <thead><tr><th>Nom</th><th>Prénom</th><th>Montant</th><th>Validité</th><th>Prioritaire</th><th>Foyer</th><th>Dette</th></tr></thead>
+        <tbody>${r.lignes.slice(0, 8).map(l => `<tr><td>${esc(l.nom)}</td><td>${esc(l.prenom)}</td><td>${l.montant === null ? '' : euro(l.montant)}</td><td>${dateFr(l.validite)}</td><td>${l.prioritaire ? 'Oui' : ''}</td><td>${l.foyer ?? ''}</td><td>${l.dette === null ? '' : euro(l.dette)}</td></tr>`).join('')}</tbody>
+      </table></div>
+      ${r.lignes.length > 8 ? `<p class="more">… et ${r.lignes.length - 8} autre(s) ligne(s)</p>` : ''}`;
+  }
+  const peutImporter = r && !r.erreur && r.lignes.length;
+
+  return `<header class="top">
+    <button type="button" class="iconbtn" data-action="go" data-view="${I.retour}" aria-label="Retour">${ic('back', 26)}</button>
+    <h1 class="h2">Importer une liste</h1>
+  </header>
+  <div class="form">
+    <div class="card col">
+      <b>Comment faire ?</b>
+      <span class="sub" style="font-size:15px">Dans Excel ou Google Sheets, sélectionnez votre tableau <b>avec la ligne de titres</b>, copiez-le, puis collez-le ci-dessous. Vous pouvez aussi choisir un fichier CSV.</span>
+      <span class="sub">Colonnes reconnues : Nom, Prénom, Prix du colis, Date de fin, Prioritaire (P/Oui), Foyer, Dette. Les personnes déjà présentes ne sont pas créées en double.</span>
+    </div>
+    <div class="field">
+      <label for="imp-text">Coller la liste ici</label>
+      <textarea id="imp-text" rows="7" spellcheck="false" placeholder="Nom ; Prénom ; Montant ; Validité ; Prioritaire">${esc(I.texte)}</textarea>
+    </div>
+    <div class="row2">
+      <input id="imp-file" class="vh" type="file" accept=".csv,.txt,text/csv,text/plain">
+      <label class="btn sm filebtn" for="imp-file">Choisir un fichier CSV</label>
+      <button type="button" class="btn" data-action="analyser">Analyser</button>
+    </div>
+    ${I.nomFichier ? `<span class="sub">Fichier : ${esc(I.nomFichier)}</span>` : ''}
+    ${resultat}
+    <div class="foot">${peutImporter ? `<button type="button" class="big" id="imp-go" data-action="importer">Importer ${r.nouveaux + r.existants} personne(s)</button>` : ''}</div>
+  </div>`;
+}
+
+function lireFichier(f) {
+  if (/\.(xlsx?|ods)$/i.test(f.name)) {
+    toast('Ouvrez ce fichier, copiez le tableau et collez-le ici (ou enregistrez-le au format CSV).');
+    return;
+  }
+  const lire = enc => new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result); r.onerror = rej;
+    r.readAsText(f, enc);
+  });
+  // Les CSV d'Excel en français sont souvent en Windows-1252 : on réessaie si les accents sont cassés
+  lire('UTF-8')
+    .then(t => (t.indexOf('�') !== -1 ? lire('windows-1252') : t))
+    .then(t => {
+      S.imp.texte = t; S.imp.nomFichier = f.name;
+      S.imp.res = analyserListe(t);
+      render();
+    })
+    .catch(() => toast('Impossible de lire ce fichier.'));
+}
+
+async function importer() {
+  if (S.busy || !S.imp || !S.imp.res || !S.imp.res.lignes) return;
+  S.busy = true;
+  const btn = el('imp-go'); if (btn) btn.disabled = true;
+  try {
+    const r = await api('importerBeneficiaires', S.imp.res.lignes);
+    S.imp = null; S.query = ''; S.queryB = ''; S.view = 'benef';
+    appliquer(r.etat);
+    toast(`Import terminé : ${r.ajoutes} ajoutée(s), ${r.misAJour} mise(s) à jour${r.inchanges ? `, ${r.inchanges} inchangée(s)` : ''}`);
+  } catch (e) {
+    toast(msg(e));
+    const b = el('imp-go'); if (b) b.disabled = false;
+  } finally { S.busy = false; }
+}
+
+/* ===================== Actions ===================== */
+function pointer(id) {
+  const b = S.benef.find(x => x.id === id);
+  if (!b || passageOf(id)) return;
+  pointerImmediat({ id: b.id, nom: b.nom, prenom: b.prenom, prioritaire: b.prioritaire, montant: b.montant },
+    () => api('pointer', id),
+    numero => `<b>N° ${esc(numero)}</b> · ${esc(fullName(b))}${etatDroits(b) === 'expire' ? ' · <span class="c-alerte">aide expirée</span>' : etatDroits(b) === 'bientot' ? ` · <span class="c-alerte">à renouveler (${dateFr(b.validite)})</span>` : ''}${aDette(b) ? ` · <span class="c-alerte">dette ${euro(b.dette)}</span>` : ''}`);
+}
+
+/* ---------- Confirmation de pointage : petit bandeau sous la recherche ---------- */
+let minuteurConfirm;
+function confirmationHtml() {
+  const c = S.confirmation;
+  if (!c) return '';
+  return `<span class="confirm-texte">${ic(c.alerte ? 'warn' : 'check', 18, 2.6)} ${c.html}</span>` +
+    (c.action ? `<button type="button" data-action="annulerConfirm">Annuler</button>` : '');
+}
+function confirmer(html, action, alerte) {
+  S.confirmation = { html, action, alerte: !!alerte };
+  const z = el('confirm');
+  if (z) { z.innerHTML = confirmationHtml(); z.hidden = false; z.classList.toggle('alerte', !!alerte); z.classList.remove('flash'); void z.offsetWidth; z.classList.add('flash'); }
+  clearTimeout(minuteurConfirm);
+  minuteurConfirm = setTimeout(() => { S.confirmation = null; const z2 = el('confirm'); if (z2) z2.hidden = true; }, 8000);
+}
+
+/* ---------- Insertion d'une personne entre deux numéros (oubli) ---------- */
+function nomHors(q) {
+  const mots = String(q || '').trim().split(/\s+/);
+  return {
+    nom: (mots[0] || '').toUpperCase(),
+    prenom: mots.slice(1).map(m => m.charAt(0).toUpperCase() + m.slice(1).toLowerCase()).join(' ')
+  };
+}
+function ouvrirInsertion(pers, retour) {
+  S.insertion = Object.assign({ retour }, pers);
+  S.view = 'inserer'; render(); scrollTop();
+}
+function viewInserer() {
+  const x = S.insertion;
+  if (!x) { S.view = 'pointage'; return viewPointage(); }
+  const qui = `${x.nom} ${x.prenom}`.trim();
+  const serie = S.passages.filter(p => isP(p.numero) === !!x.prioritaire).sort(cmpQueue);
+  const lignes = serie.map(p => `<button type="button" class="ins-ligne" data-action="inserer" data-num="${esc(p.numero)}">
+      <span class="qnum ${isP(p.numero) ? 'prio' : ''}">${esc(p.numero)}</span>
+      <span class="ins-texte"><span class="name">${esc(`${p.nom} ${p.prenom}`.trim())}</span>
+        <span class="sub">Arrivée ${heure(p.arrivee)}${p.statut === STATUT_SERVI ? ' · servi' : ''}</span></span>
+      <span class="ins-avant">Avant</span>
+    </button>`).join('');
+  return `<header class="top">
+    <button type="button" class="iconbtn" data-action="go" data-view="${x.retour || 'pointage'}" aria-label="Retour">${ic('back', 26)}</button>
+    <h1 class="h2">Insérer dans la file</h1>
+  </header>
+  <div class="ins-intro">
+    <b>${esc(qui)}</b>${x.horsListe ? ' · hors liste · ' + euro(S.prixNouveau) : ''}
+    <span class="sub">Touchez la personne <b>devant laquelle</b> la placer. Elle prendra son numéro, et les suivants seront décalés de 1.</span>
+  </div>
+  <div class="list">${lignes || '<p class="empty">Personne dans la file pour le moment.</p>'}</div>
+  <div class="fin-file"><button type="button" class="fin-btn" data-action="insererFin">À la fin de la file (n° ${nextNum(!!x.prioritaire)})</button></div>`;
+}
+async function inserer(avant) {
+  const x = S.insertion;
+  if (!x || S.busy) return;
+  const qui = `${x.nom} ${x.prenom}`.trim();
+  const nbDecales = S.passages.filter(p => isP(p.numero) === isP(avant) && numVal(p.numero) >= numVal(avant)).length;
+  if (!confirm(`Placer ${qui} avant le n° ${avant} ?\n\n${qui} prendra le n° ${avant}, et ${nbDecales} numéro(s) seront décalés de 1.`)) return;
+  S.busy = true;
+  await chaine; // attend les enregistrements en cours
+  toast('Insertion en cours…');
+  try {
+    const r = await api('insererDansFile', x.horsListe ? null : x.id, avant, x.nom, x.prenom);
+    S.insertion = null; S.query = ''; S.view = 'pointage';
+    appliquer(r.etat);
+    el('toast').hidden = true;
+    confirmer(`<b>N° ${esc(r.numero)}</b> · ${esc(qui)} inséré(e) · ${r.decales} numéro(s) décalé(s)`, () => annulerInsertionClient(r.numero));
+  } catch (e) { toast(msg(e)); }
+  finally { S.busy = false; }
+}
+function annulerInsertionClient(num) {
+  toast('Annulation de l\u2019insertion…');
+  enFile(() => api('annulerInsertion', String(num)))
+    .then(etat => { appliquer(etat); toast(`Insertion du n° ${num} annulée, numéros resserrés`); })
+    .catch(e => { toast(msg(e)); charger(true); });
+}
+
+/** Affiche tout de suite le numéro prévu, puis enregistre ; corrige si le serveur a donné un autre numéro. */
+function pointerImmediat(pers, envoyer, message) {
+  const prevu = nextNum(!!pers.prioritaire);
+  const local = Object.assign({}, pers, { numero: prevu, arrivee: heureMaintenant(), statut: 'En attente', servi: '', enCours: true });
+  EN_COURS.ajouts.push(local);
+  S.query = ''; S.view = 'pointage';
+  // Ferme le clavier : on ne remet pas le curseur dans la recherche après un pointage
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  S.passages = fusionnerEnCours(S.passages);
+  render();
+
+  const promesse = enFile(envoyer);
+  confirmer(message(prevu), () => promesse.then(r => annuler(r.numero, true)).catch(() => {}));
+  promesse.then(r => {
+    EN_COURS.ajouts = EN_COURS.ajouts.filter(a => a !== local);
+    appliquer(r.etat);
+    if (r.numero !== prevu) confirmer(`Attention : ${esc(`${pers.nom} ${pers.prenom}`.trim())} a finalement le <b>n° ${esc(r.numero)}</b>`, () => annuler(r.numero, true), true);
+  }).catch(e => {
+    EN_COURS.ajouts = EN_COURS.ajouts.filter(a => a !== local);
+    S.passages = S.passages.filter(p => p !== local);
+    render();
+    toast(msg(e));
+    charger(true);
+  });
+}
+
+function annuler(num, sansConfirmation) {
+  num = String(num);
+  if (!sansConfirmation && !confirm(`Annuler le pointage n° ${num} ?`)) return;
+  EN_COURS.retraits[num] = true;
+  S.passages = fusionnerEnCours(S.passages);
+  render();
+  toast(`Pointage n° ${num} annulé`);
+  enFile(() => api('annulerPointage', num))
+    .then(etat => { delete EN_COURS.retraits[num]; appliquer(etat); })
+    .catch(e => { delete EN_COURS.retraits[num]; toast(msg(e)); charger(true); });
+}
+
+function changerStatut(fn, num) {
+  num = String(num);
+  const servi = fn === 'marquerServi';
+  const modif = { statut: servi ? STATUT_SERVI : 'En attente', servi: servi ? heureMaintenant() : '' };
+  EN_COURS.statuts[num] = modif;
+  S.passages = fusionnerEnCours(S.passages);
+  render();
+  const p = S.passages.find(x => x.numero === num);
+  const qui = p ? ` (${`${p.nom} ${p.prenom}`.trim()})` : '';
+  if (servi) toast(`N° ${num} servi${qui}`, { label: 'Annuler', fn: () => changerStatut('remettreEnAttente', num) });
+  else toast(`N° ${num} remis en attente${qui}`);
+  enFile(() => api(fn, num))
+    .then(etat => { if (EN_COURS.statuts[num] === modif) delete EN_COURS.statuts[num]; appliquer(etat); })
+    .catch(e => { if (EN_COURS.statuts[num] === modif) delete EN_COURS.statuts[num]; toast(msg(e)); charger(true); });
+}
+
+async function togglePrio(checked) {
+  const b = S.benef.find(x => x.id === S.ficheId);
+  if (!b || S.busy) return;
+  S.busy = true;
+  try {
+    appliquer(await api('modifierBeneficiaire', b.id,
+      { nom: b.nom, prenom: b.prenom, montant: b.montant, validite: b.validite, prioritaire: checked, foyer: b.foyer, dette: b.dette }));
+  } catch (e) { toast(msg(e)); render(); }
+  finally { S.busy = false; }
+}
+
+function showErr(text) { S.edit.erreur = text; const e = el('f-err'); if (e) e.textContent = text; }
+
+async function enregistrer() {
+  if (S.busy) return;
+  const e = S.edit;
+  const data = {
+    nom: el('f-nom').value.trim(),
+    prenom: el('f-prenom').value.trim(),
+    montant: el('f-montant').value.trim(),
+    validite: el('f-validite').value,
+    prioritaire: el('f-prio').checked,
+    foyer: el('f-foyer').value.trim(),
+    dette: el('f-dette').value.trim()
+  };
+  const pt = !e.id && el('f-pointer').checked;
+  Object.assign(e, data, { pointer: pt });
+
+  if (!data.nom) { showErr('Le nom est obligatoire.'); el('f-nom').focus(); return; }
+  if (data.montant && (isNaN(parseMontant(data.montant)) || parseMontant(data.montant) < 0)) {
+    showErr('Montant invalide (exemple : 2,50).'); el('f-montant').focus(); return;
+  }
+  if (data.foyer && (!/^\d{1,2}$/.test(data.foyer) || Number(data.foyer) > 30)) {
+    showErr('Foyer : indiquez un nombre de personnes (exemple : 4).'); el('f-foyer').focus(); return;
+  }
+  if (data.dette && (isNaN(parseMontant(data.dette)) || parseMontant(data.dette) < 0)) {
+    showErr('Dette invalide (exemple : 5,00).'); el('f-dette').focus(); return;
+  }
+  data.montant = data.montant ? parseMontant(data.montant) : null;
+  data.foyer = data.foyer ? Number(data.foyer) : null;
+  data.dette = data.dette ? parseMontant(data.dette) : null;
+  showErr('');
+
+  S.busy = true;
+  el('f-save').disabled = true;
+  try {
+    if (e.id) {
+      const etat = await api('modifierBeneficiaire', e.id, data);
+      S.view = 'fiche'; S.ficheId = e.id;
+      appliquer(etat);
+      toast('Fiche enregistrée');
+    } else {
+      const r = await api('ajouterBeneficiaire', data, pt);
+      S.query = ''; S.view = pt ? 'pointage' : e.retour;
+      appliquer(r.etat);
+      toast(r.numero ? `N° ${r.numero} attribué à ${`${data.nom} ${data.prenom}`.trim()}` : 'Bénéficiaire ajouté');
+    }
+  } catch (err) {
+    showErr(msg(err));
+    const btn = el('f-save'); if (btn) btn.disabled = false;
+  } finally { S.busy = false; }
+}
+
+/* ===================== Événements ===================== */
+$app.addEventListener('click', ev => {
+  const t = ev.target.closest('[data-action]');
+  if (!t || !$app.contains(t)) return;
+  const d = t.dataset;
+  switch (d.action) {
+    case 'go':
+      if (d.view === 'nouveau') openForm(null);
+      else { S.view = d.view; render(); scrollTop(); }
+      break;
+    case 'fiche':
+      if (S.view === 'pointage' || S.view === 'benef') S.retour = S.view;
+      S.ficheId = d.id; S.view = 'fiche'; render(); scrollTop();
+      break;
+    case 'pointer': pointer(d.id); break;
+    case 'ouvrirProcuration': ouvrirProcuration(d.id); break;
+    case 'choisirColis': choisirColis(d.id); break;
+    case 'retirerColis': retirerColis(d.id); break;
+    case 'retourFiche': S.procuration = null; S.view = 'fiche'; render(); scrollTop(); break;
+    case 'servi': changerStatut('marquerServi', d.num); break;
+    case 'remettre': changerStatut('remettreEnAttente', d.num); break;
+    case 'annuler': annuler(d.num, false); break;
+    case 'tab': S.tab = d.tab; render(); break;
+    case 'modifier':
+      if (S.view === 'pointage' || S.view === 'benef') S.retour = S.view;
+      openForm(S.benef.find(b => b.id === d.id));
+      break;
+    case 'supprimer': supprimer(d.id); break;
+    case 'vider': viderListe(); break;
+    case 'deconnexion':
+      if (confirm("Se déconnecter ? Le code d'accès sera redemandé sur ce téléphone.")) deconnecter('');
+      break;
+    case 'reorg': ouvrirReorg(); break;
+    case 'reorgAnnuler': S.reorg = null; render(); break;
+    case 'reorgEnregistrer': enregistrerReorg(); break;
+    case 'monter': deplacerReorg(d.num, -1); break;
+    case 'descendre': deplacerReorg(d.num, 1); break;
+    case 'ouvrirInsertion': {
+      const b = S.benef.find(x => x.id === d.id);
+      if (b) ouvrirInsertion({ id: b.id, nom: b.nom, prenom: b.prenom, prioritaire: !!b.prioritaire }, 'fiche');
+      break;
+    }
+    case 'ouvrirInsertionHors': ouvrirInsertion(Object.assign({ horsListe: true, prioritaire: false }, nomHors(S.query)), 'pointage'); break;
+    case 'inserer': inserer(d.num); break;
+    case 'insererFin': {
+      const x = S.insertion; S.insertion = null;
+      if (x && x.horsListe) { S.query = `${x.nom} ${x.prenom}`.trim(); pointerRapide(); }
+      else if (x) pointer(x.id);
+      break;
+    }
+    case 'annulerConfirm': {
+      const c = S.confirmation; S.confirmation = null;
+      const z = el('confirm'); if (z) z.hidden = true;
+      if (c && c.action) c.action();
+      break;
+    }
+    case 'reinit': reinitFile(); break;
+    case 'cloturer': cloturer(); break;
+    case 'ouvrirRapport': if (S.dernierRapport) ouvrirRapport(S.dernierRapport.url); break;
+    case 'rapide': pointerRapide(); break;
+    case 'synchro': synchroniser(); break;
+    case 'filtreB': S.filtreB = d.f; render(); break;
+    case 'nouveau': openForm(null, d.prefill || ''); break;
+    case 'recharger': charger(); break;
+    case 'import': openImport(); break;
+    case 'analyser':
+      S.imp.texte = el('imp-text').value;
+      S.imp.res = analyserListe(S.imp.texte);
+      render();
+      break;
+    case 'importer': importer(); break;
+  }
+});
+
+$app.addEventListener('input', ev => {
+  if (ev.target.id === 'q') { S.query = ev.target.value; el('list').innerHTML = listHtml(); }
+  if (ev.target.id === 'qp') { S.queryP = ev.target.value; el('listp').innerHTML = listeProcurationHtml(); }
+  if (ev.target.id === 'qb') { S.queryB = ev.target.value; el('listb').innerHTML = listeGestionHtml(); }
+  if (ev.target.id === 'imp-text') { S.imp.texte = ev.target.value; S.imp.nomFichier = ''; }
+});
+
+$app.addEventListener('change', ev => {
+  const id = ev.target.id;
+  if (id === 'fiche-prio') togglePrio(ev.target.checked);
+  if (id === 'imp-file' && ev.target.files && ev.target.files[0]) lireFichier(ev.target.files[0]);
+  if (id === 'f-prio' || id === 'f-pointer') { const b = el('f-save'); if (b) b.textContent = saveLabel(); }
+});
+
+$app.addEventListener('submit', ev => {
+  ev.preventDefault();
+  if (ev.target.id === 'login-f') { seConnecter(); return; }
+  if (ev.target.id === 'f') enregistrer();
+});
+
+// Entrée dans la recherche : pointe directement s'il ne reste qu'une personne non pointée
+$app.addEventListener('keydown', ev => {
+  if (ev.target.id === 'q' && ev.key === 'Enter') {
+    ev.preventDefault();
+    const libres = filtrer().filter(b => !passageOf(b.id));
+    if (S.query.trim() && libres.length === 1) pointer(libres[0].id);
+  }
+});
+
+// Actualisation automatique
+//  - écran File d'attente : toutes les 5 s (les arrivées pointées à l'entrée apparaissent à la caisse)
+//  - écran Pointage : toutes les 10 s
+//  - autres écrans : liste complète toutes les 60 s
+let derniereActu = 0, derniereComplete = Date.now();
+function signatureFile(passages) { return JSON.stringify(passages.map(p => [p.numero, p.id, p.statut, p.servi])); }
+async function actualiserFile() {
+  try {
+    const etat = await api('getFile');
+    const avant = signatureFile(S.passages) + signatureFile(S.procurations);
+    const ancProc = S.procurations;
+    const apres = fusionnerEnCours(separerPassages(etat.passages || []));
+    if (signatureFile(apres) + signatureFile(S.procurations) === avant) S.procurations = ancProc;
+    S.today = etat.aujourdhui || S.today;
+    if (signatureFile(apres) + signatureFile(S.procurations) !== avant) {      // on ne redessine que si quelque chose a changé
+      const connus = new Set(S.passages.map(p => p.numero + '|' + p.id));
+      S.nouveaux = new Set(apres.filter(p => !connus.has(p.numero + '|' + p.id)).map(p => p.numero));
+      S.passages = apres;
+      render();
+      setTimeout(() => { S.nouveaux = null; }, 100);
+    }
+  } catch (_) { /* réseau : on réessaiera au prochain tour */ }
+}
+setInterval(() => {
+  if (!S.loaded || S.view === 'login' || S.busy || pending || envoisEnAttente || document.hidden) return;
+  if (S.view === 'form' || S.view === 'import' || S.reorg) return;
+  const maintenant = Date.now();
+  const rythme = S.view === 'file' ? 5000 : S.view === 'pointage' ? 10000 : 60000;
+  if (maintenant - derniereActu < rythme) return;
+  derniereActu = maintenant;
+  const a = document.activeElement;
+  const saisie = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA');
+  if (maintenant - derniereComplete > 60000 && !saisie) { derniereComplete = maintenant; charger(true); }
+  else if (S.view === 'file' || S.view === 'pointage') actualiserFile();
+}, 1000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && S.loaded && S.view !== 'login' && S.view !== 'form' && S.view !== 'import') charger(true);
+});
+
+// Menu en haut si l'application est intégrée dans Google Sites (ou si le lien contient ?menu=haut)
+function choisirPositionMenu() {
+  let dansSites = false;
+  try { dansSites = Array.from(location.ancestorOrigins || []).some(o => /sites\.google\.com/.test(o)); } catch (_) {}
+  if (!dansSites && /sites\.google\.com/.test(document.referrer || '')) dansSites = true;
+  if (dansSites || /[?&]menu=haut/.test(location.search)) document.body.classList.add('menu-haut');
+}
+choisirPositionMenu();
+S.code = lireCode();
+if (!urlConfiguree() || !S.code) S.view = 'login';
+render();
+charger();
+
+// Application installable : copie locale de l'interface (ouverture rapide)
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}
+</script>
+</body>
+</html>
