@@ -1720,7 +1720,7 @@ function viewBenef() {
   <p class="count">${S.benef.length} bénéficiaire(s) · dont ${nbPrio} prioritaire(s)${nbExp ? ` · ${nbExp} aide(s) expirée(s)` : ''}
     · <button type="button" class="link" data-action="doublons">${ic('users', 15, 2.4)} Doublons possibles</button></p>
   <div class="list" id="listb">${listeGestionHtml()}</div>
-  <p class="more">Version de l'application : ${VERSION_APPLI}<br>Version du script Google : ${esc(S.versionScript || 'ancienne (pas à jour)')}${S.versionScript === VERSION_SCRIPT_ATTENDUE ? ' ✓' : ` – attendue : ${VERSION_SCRIPT_ATTENDUE}`}</p>
+  <p class="more">Version de l'application : ${VERSION_APPLI}<br>Adresse du script : …${esc(API_URL.replace(/\/exec$/, '').slice(-8))}/exec<br>Version du script Google : ${esc(S.versionScript || 'ancienne (pas à jour)')}${S.versionScript === VERSION_SCRIPT_ATTENDUE ? ' ✓' : ` – attendue : ${VERSION_SCRIPT_ATTENDUE}`}</p>
   <button type="button" class="link" style="margin:0 20px 12px" data-action="deconnexion">Se déconnecter de ce téléphone</button>
   ${S.benef.length ? `<button type="button" class="link danger-link" style="margin:0 20px 12px" data-action="vider">Supprimer toute la liste</button>` : ''}
   ${nav()}`;
