@@ -212,6 +212,7 @@ body.impression #app,body.impression nav{visibility:hidden}
 .pc-btns{display:flex;gap:8px}
 .pc-btns button{height:48px;border:0;border-radius:12px;font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px}
 .pc-remis{flex:1;background:#fff;color:#245E8F}
+.pl-remis{height:48px;border:0;border-radius:12px;background:#245E8F;color:#fff;font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px}
 .pc-liberer{padding:0 14px;background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.7)!important;font-size:15px!important}
 .postes-libres{margin:8px 20px 4px;color:var(--muted);font-size:14px}
 .prep-liste{display:flex;flex-direction:column;gap:8px;margin:0 20px 12px}
@@ -494,12 +495,12 @@ const TYPES_CAPSULES = ['Nespresso', 'Dolce Gusto', 'Senseo', 'Tassimo'];
 const STATUT_ATTENTE = 'En attente';
 const STATUT_PAYE = 'Payé';     // passé à la caisse, colis pas encore remis
 const STATUT_SERVI = 'Servi';   // colis remis
-const VERSION_APPLI = '20/12/2026 – file gérée par un seul téléphone + historique';
+const VERSION_APPLI = '20/12/2026 – postes de préparation : 0 par défaut';
 // Onglet de la file mémorisé sur chaque téléphone (la caisse sur « Caisse », l'équipe des colis sur « À servir »)
 function lireOnglet() { try { const t = localStorage.getItem('fa_onglet'); return ['attente', 'aservir', 'servis'].includes(t) ? t : 'attente'; } catch (_) { return 'attente'; } }
 function memoriserOnglet(t) { try { localStorage.setItem('fa_onglet', t); } catch (_) {} }
 // Nombre de postes de préparation (réglé sur le téléphone de l'équipe des colis)
-function lireNbPostes() { try { const n = parseInt(localStorage.getItem('fa_postes'), 10); return n >= 1 && n <= 9 ? n : 4; } catch (_) { return 4; } }
+function lireNbPostes() { try { const n = parseInt(localStorage.getItem('fa_postes'), 10); return n >= 0 && n <= 9 ? n : 0; } catch (_) { return 0; } } // 0 = pas de postes
 function memoriserNbPostes(n) { try { localStorage.setItem('fa_postes', String(n)); } catch (_) {} }
 function libelleStatut(p) { return p.statut === STATUT_SERVI ? 'colis remis' : p.statut === STATUT_PAYE ? 'payé, colis à remettre' : 'en attente'; }
 const S = {
@@ -1314,19 +1315,21 @@ function vuePostes(aServir) {
       <div class="pl-haut"><span class="qnum ${isP(p.numero) ? 'prio' : ''}">${esc(p.numero)}</span>
         <div class="pl-txt"><span class="name">${nomDe(p)}</span>
           <span class="sub">payé à ${heure(p.paye)}</span>
-          ${resumeColis(b)}
+          ${S.nbPostes ? resumeColis(b) : ''}
           ${colisHtml(p)}</div></div>
-      ${boutonsPostes(p)}
+      ${S.nbPostes ? boutonsPostes(p)
+        : `${ficheColis(b)}<button type="button" class="pl-remis" data-action="servi" data-num="${esc(p.numero)}">${ic('check', 20, 2.6)} Colis remis</button>`}
     </div>`;
   }).join('');
 
   return `<div class="postes-reglage">
       <span>${ic('colis', 18, 2.2)} Postes de préparation</span>
-      <span class="pr-pm"><button type="button" data-action="postesMoins" aria-label="Un poste de moins" ${S.nbPostes <= 1 ? 'disabled' : ''}>−</button><b>${S.nbPostes}</b>
+      <span class="pr-pm"><button type="button" data-action="postesMoins" aria-label="Un poste de moins" ${S.nbPostes <= 0 ? 'disabled' : ''}>−</button><b>${S.nbPostes}</b>
         <button type="button" data-action="postesPlus" aria-label="Un poste de plus" ${S.nbPostes >= 9 ? 'disabled' : ''}>+</button></span>
     </div>
     ${enCours ? `<p class="sous-titre" style="margin:4px 20px 6px">En préparation</p><div class="postes-liste">${enCours}</div>` : ''}
-    <p class="postes-libres">${libres.length ? `Libres : ${libres.map(esc).join(', ')}` : 'Tous les postes sont occupés'}</p>
+    ${S.nbPostes ? `<p class="postes-libres">${libres.length ? `Libres : ${libres.map(esc).join(', ')}` : 'Tous les postes sont occupés'}</p>`
+      : `<p class="postes-libres">Pas de postes : chaque colis se prépare directement depuis la liste. Appuyez sur + pour utiliser des postes.</p>`}
     <p class="sous-titre" style="margin:4px 20px 6px">À préparer · ${aPreparer.length}</p>
     <div class="prep-liste">${lignes || `<p class="empty">${aServir.length ? 'Tous les colis payés sont en préparation.' : 'Les personnes apparaissent ici dès qu\u2019elles ont payé à la caisse.'}</p>`}</div>`;
 }
@@ -2276,7 +2279,7 @@ $app.addEventListener('click', ev => {
     case 'retourProcuration': S.view = (S.procuration && S.procuration.depuis) || 'fiche'; S.procuration = null; render(); scrollTop(); break;
     case 'paye': changerStatut('marquerPaye', d.num); break;
     case 'poste': attribuerPoste(d.num, d.poste || ''); break;
-    case 'postesMoins': if (S.nbPostes > 1) { S.nbPostes--; memoriserNbPostes(S.nbPostes); render(); } break;
+    case 'postesMoins': if (S.nbPostes > 0) { S.nbPostes--; memoriserNbPostes(S.nbPostes); render(); } break;
     case 'postesPlus': if (S.nbPostes < 9) { S.nbPostes++; memoriserNbPostes(S.nbPostes); render(); } break;
     case 'servi': changerStatut('marquerServi', d.num); break;
     case 'remettre': changerStatut('remettreEnAttente', d.num); break;
