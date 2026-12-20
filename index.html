@@ -484,6 +484,36 @@ body.lecture-seule [data-action=retirerColis]{display:none!important}
 .compteur-pointes b{font-size:20px}
 .compteur-pointes .cp-sur{color:var(--muted)}
 .compteur-pointes .cp-det{flex-basis:100%;font-size:13px;color:var(--muted)}
+
+/* ===== Écran « À servir » optimisé ===== */
+.gestion{margin:6px 12px 2px;padding:6px 10px;gap:6px;font-size:14px}
+.gestion .g-txt{flex:1 1 140px}
+.gestion button{min-height:36px;padding:2px 10px;font-size:13px}
+.pr-aucun{font-weight:600;color:var(--muted)}
+.postes-reglage{margin:6px 20px 6px}
+.prep-ligne.directe{padding:10px;gap:8px;border-top:6px solid #245E8F}
+.prep-ligne.directe .pl-haut{align-items:center}
+.prep-ligne.directe .pl-haut .qnum{min-width:52px;height:44px;font-size:22px}
+.prep-ligne.directe .name{font-size:19px}
+.prep-ligne .fiche-colis .tuile{padding:6px 8px}
+.prep-ligne .fiche-colis .t-val{font-size:17px}
+.prep-ligne .fiche-colis .tuile.hyg .t-val{font-size:15px}
+.prep-ligne .fiche-colis .t-det{font-size:12px}
+.prep-ligne .pl-remis{height:52px;font-size:18px}
+/* Tablette / ordinateur : l'écran À servir s'élargit et les colis se mettent côte à côte */
+@media (min-width: 760px){
+  body.vue-colis #app{max-width:1280px}
+  body.vue-colis .hdr,body.vue-colis .tabs{max-width:760px;width:100%;margin-left:auto;margin-right:auto;box-sizing:border-box}
+  body.vue-colis .gestion{max-width:736px;margin-left:auto;margin-right:auto;width:calc(100% - 24px);box-sizing:border-box}
+  body.vue-colis nav{padding-left:max(12px,calc((100% - 760px) / 2));padding-right:max(12px,calc((100% - 760px) / 2))}
+  body.vue-colis .prep-liste,body.vue-colis .postes-liste{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));align-items:start;gap:12px}
+  body.vue-colis .prep-liste > .empty{grid-column:1/-1}
+  body.vue-colis .prep-ligne,body.vue-colis .poste-carte{height:100%;box-sizing:border-box}
+  body.vue-colis .prep-ligne.directe .pl-remis{margin-top:auto}
+}
+@media (min-width: 1200px){
+  body.vue-colis .prep-liste,body.vue-colis .postes-liste{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))}
+}
 </style>
 </head>
 <body>
@@ -503,7 +533,7 @@ const TYPES_CAPSULES = ['Nespresso', 'Dolce Gusto', 'Senseo', 'Tassimo'];
 const STATUT_ATTENTE = 'En attente';
 const STATUT_PAYE = 'Payé';     // passé à la caisse, colis pas encore remis
 const STATUT_SERVI = 'Servi';   // colis remis
-const VERSION_APPLI = '20/12/2026 – compteur des pointés';
+const VERSION_APPLI = '20/12/2026 – écran À servir optimisé (téléphone, tablette, ordinateur)';
 const VERSION_SCRIPT_ATTENDUE = '2026-12-20b'; // doit être égale à VERSION_SCRIPT dans Code.gs
 // Onglet de la file mémorisé sur chaque téléphone (la caisse sur « Caisse », l'équipe des colis sur « À servir »)
 function lireOnglet() { try { const t = localStorage.getItem('fa_onglet'); return ['attente', 'aservir', 'servis'].includes(t) ? t : 'attente'; } catch (_) { return 'attente'; } }
@@ -606,7 +636,7 @@ function tagDette(b) { return aDette(b) ? `<span class="tag dette">${ic('alert',
 function restrictions(b) { return b && b.regime ? b.regime.filter(r => r !== 'Mange de tout') : []; }
 function aRegime(b) { return !!b && ((b.regime && b.regime.length) || !!b.remarque || !!b.cafe); }
 /** Composition du foyer : « ♀ 3 · ♂ 1 » et les âges (colonnes du fichier Excel). */
-function compoSexe(b) { const k = b && b.compo; return k ? `♀ ${k.femmes} · ♂ ${k.hommes}` : ''; }
+function compoSexe(b) { const k = b && b.compo; return k ? `♀ ${Number(k.femmes) || 0} · ♂ ${Number(k.hommes) || 0}` : ''; }
 function compoAges(b) {
   const k = b && b.compo;
   if (!k) return '';
@@ -913,6 +943,7 @@ function render() {
   if (S.view === 'login') { $app.innerHTML = viewLogin(); const c = el('login-code'); if (c) c.focus(); return; }
   if (!S.loaded) { $app.innerHTML = '<p class="empty" style="padding-top:40vh">Chargement…</p>'; return; }
   document.body.classList.toggle('lecture-seule', !jeGere());
+  document.body.classList.toggle('vue-colis', S.view === 'file' && S.tab === 'aservir' && !S.reorg);
   if (!jeGere() && (S.view === 'inserer' || S.reorg)) { S.reorg = null; if (S.view === 'inserer') { S.insertion = null; S.view = 'file'; } }
   const vues = { pointage: viewPointage, fiche: viewFiche, file: viewFile, benef: viewBenef, form: viewForm, import: viewImport, inserer: viewInserer, procuration: viewProcuration, historique: viewHistorique };
   const actif = document.activeElement;
@@ -1349,10 +1380,10 @@ function vuePostes(aServir) {
   const aPreparer = aServir.filter(p => !p.poste);
   const lignes = aPreparer.map(p => {
     const b = benefOf(p.id);
-    return `<div class="prep-ligne ${S.nouveaux && S.nouveaux.has(p.numero) ? 'nouveau' : ''}">
+    return `<div class="prep-ligne ${S.nbPostes ? '' : 'directe'} ${S.nouveaux && S.nouveaux.has(p.numero) ? 'nouveau' : ''}">
       <div class="pl-haut"><span class="qnum ${isP(p.numero) ? 'prio' : ''}">${esc(p.numero)}</span>
         <div class="pl-txt"><span class="name">${nomDe(p)}</span>
-          <span class="sub">payé à ${heure(p.paye)}</span>
+          <span class="sub">payé à ${heure(p.paye)}${estHorsListe(p) ? ' · hors liste' : ''}</span>
           ${S.nbPostes ? resumeColis(b) : ''}
           ${colisHtml(p)}</div></div>
       ${S.nbPostes ? boutonsPostes(p)
@@ -1361,13 +1392,13 @@ function vuePostes(aServir) {
   }).join('');
 
   return `<div class="postes-reglage">
-      <span>${ic('colis', 18, 2.2)} Postes de préparation</span>
+      <span>${ic('colis', 18, 2.2)} Postes de préparation${S.nbPostes ? '' : ' <small class="pr-aucun">(aucun)</small>'}</span>
       <span class="pr-pm"><button type="button" data-action="postesMoins" aria-label="Un poste de moins" ${S.nbPostes <= 0 ? 'disabled' : ''}>−</button><b>${S.nbPostes}</b>
         <button type="button" data-action="postesPlus" aria-label="Un poste de plus" ${S.nbPostes >= 9 ? 'disabled' : ''}>+</button></span>
     </div>
     ${enCours ? `<p class="sous-titre" style="margin:4px 20px 6px">En préparation</p><div class="postes-liste">${enCours}</div>` : ''}
     ${S.nbPostes ? `<p class="postes-libres">${libres.length ? `Libres : ${libres.map(esc).join(', ')}` : 'Tous les postes sont occupés'}</p>`
-      : `<p class="postes-libres">Pas de postes : chaque colis se prépare directement depuis la liste. Appuyez sur + pour utiliser des postes.</p>`}
+      : ''}
     <p class="sous-titre" style="margin:4px 20px 6px">À préparer · ${aPreparer.length}</p>
     <div class="prep-liste">${lignes || `<p class="empty">${aServir.length ? 'Tous les colis payés sont en préparation.' : 'Les personnes apparaissent ici dès qu\u2019elles ont payé à la caisse.'}</p>`}</div>`;
 }
@@ -1445,7 +1476,7 @@ function viewFile() {
       .map(([t, icone, nom, n]) => `<button type="button" role="tab" aria-selected="${S.tab === t}" data-action="tab" data-tab="${t}" aria-label="${nom} : ${n}">
         <span class="t-haut">${ic(icone, 20, 2.2)}<span class="t-nb">${n}</span></span><span>${nom}</span></button>`).join('')}
   </div>
-  ${lignePointes()}
+  ${S.tab === 'aservir' ? '' : lignePointes()}
   ${bandeauGestion()}
   ${nextHtml}
   ${S.tab === 'attente' && attente.length >= 2 ? `<div class="fin-file" style="padding-bottom:6px"><button type="button" class="fin-btn" data-action="reorg">${ic('deplacer', 18)} Modifier l'ordre de la file</button></div>` : ''}
@@ -1463,10 +1494,10 @@ function viewFile() {
 /* ---------- Gestion de la file (un seul téléphone) + historique ---------- */
 function bandeauGestion() {
   const hist = `<button type="button" data-action="historique">${ic('clock', 16, 2.4)} Historique</button>`;
-  if (jeGere()) return `<div class="gestion moi" role="status"><span class="g-txt"><b>Vous gérez la file</b> (${esc(APPAREIL.nom || 'ce téléphone')}) : vous seul pouvez la modifier.</span>
+  if (jeGere()) return `<div class="gestion moi" role="status"><span class="g-txt"><b>Vous gérez la file</b> · ${esc(APPAREIL.nom || 'ce téléphone')}</span>
     ${hist}<button type="button" data-action="libererGestion">Libérer</button></div>`;
-  const qui = S.gestion ? `Gérée par « <b>${esc(S.gestion.nom)}</b> »` : 'Personne ne gère la file';
-  return `<div class="gestion autre" role="status"><span class="g-txt">${qui} · <b>lecture seule</b> ici (pointer, « Payé » et « Colis remis » restent possibles).</span>
+  const qui = S.gestion ? `gérée par « ${esc(S.gestion.nom)} »` : 'personne ne gère la file';
+  return `<div class="gestion autre" role="status" title="Pointer, « Payé » et « Colis remis » restent possibles."><span class="g-txt"><b>Lecture seule</b> · ${qui}</span>
     ${hist}<button type="button" data-action="prendreGestion">Gérer la file</button></div>`;
 }
 async function prendreGestion() {
