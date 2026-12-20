@@ -476,6 +476,14 @@ body.lecture-seule [data-action=retirerColis]{display:none!important}
 .hist li.moi .h-sub b{color:var(--green-d)}
 .hist-outils{display:flex;gap:8px;padding:8px 12px}
 .hist-outils input{flex:1;min-width:0;min-height:44px;font-size:16px;padding:6px 10px;border:2px solid #BDBDBD;border-radius:10px}
+.alerte-script{margin:8px 12px 0;padding:10px 12px;border-radius:12px;background:#FDECEA;border:2px solid #C62828;color:#8E1B1B;font-size:14px;line-height:1.35;display:flex;gap:8px;align-items:flex-start}
+.alerte-script svg{flex:0 0 auto;margin-top:2px}
+.stat-sur{font-size:12px;color:var(--muted)}
+.stats-det{margin:-10px 20px 12px;font-size:13px;color:var(--muted)}
+.compteur-pointes{margin:8px 12px 0;padding:8px 12px;border-radius:12px;background:var(--card);display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:15px}
+.compteur-pointes b{font-size:20px}
+.compteur-pointes .cp-sur{color:var(--muted)}
+.compteur-pointes .cp-det{flex-basis:100%;font-size:13px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -495,7 +503,8 @@ const TYPES_CAPSULES = ['Nespresso', 'Dolce Gusto', 'Senseo', 'Tassimo'];
 const STATUT_ATTENTE = 'En attente';
 const STATUT_PAYE = 'Payé';     // passé à la caisse, colis pas encore remis
 const STATUT_SERVI = 'Servi';   // colis remis
-const VERSION_APPLI = '20/12/2026 – postes de préparation : 0 par défaut';
+const VERSION_APPLI = '20/12/2026 – compteur des pointés';
+const VERSION_SCRIPT_ATTENDUE = '2026-12-20b'; // doit être égale à VERSION_SCRIPT dans Code.gs
 // Onglet de la file mémorisé sur chaque téléphone (la caisse sur « Caisse », l'équipe des colis sur « À servir »)
 function lireOnglet() { try { const t = localStorage.getItem('fa_onglet'); return ['attente', 'aservir', 'servis'].includes(t) ? t : 'attente'; } catch (_) { return 'attente'; } }
 function memoriserOnglet(t) { try { localStorage.setItem('fa_onglet', t); } catch (_) {} }
@@ -507,7 +516,7 @@ const S = {
   loaded: false, benef: [], passages: [], today: '',
   view: 'pointage', query: '', queryB: '', filtreB: 'tous', ficheId: null, retour: 'pointage', tab: lireOnglet(), nbPostes: lireNbPostes(), edit: null,
   busy: false, sync: 'ok', confirmation: null, insertion: null, reorg: null, derniereSynchro: '', prixNouveau: 5, code: '', loginErr: '', procurations: [], procuration: null, queryP: '',
-  gestion: null, historique: null, queryH: ''
+  gestion: null, historique: null, queryH: '', versionScript: null
 };
 const $app = document.getElementById('app');
 const el = id => document.getElementById(id);
@@ -851,6 +860,7 @@ function appliquer(etat) {
   }
   S.today = etat.aujourdhui || S.today;
   if (etat.gestion !== undefined) S.gestion = etat.gestion;
+  S.versionScript = etat.script || '';
   S.passages = fusionnerEnCours(separerPassages(etat.passages || []));
   render();
 }
@@ -915,8 +925,18 @@ function render() {
   }
 }
 
+/** Avertissement rouge si le script Google n'est pas à jour (ou si un ancien fichier .gs est resté). */
+function alerteScript() {
+  if (S.versionScript === null) return '';
+  const vus = new Set();
+  const doublon = S.passages.some(p => vus.has(p.numero) || !vus.add(p.numero));
+  if (S.versionScript === VERSION_SCRIPT_ATTENDUE && !doublon) return '';
+  return `<div class="alerte-script" role="alert">${ic('alert', 18, 2.4)} <span><b>Le script Google n'est pas à jour.</b>
+    ${doublon ? 'Deux personnes ont le même numéro dans la file. ' : ''}Version du script : ${esc(S.versionScript || 'ancienne')} (attendue : ${VERSION_SCRIPT_ATTENDUE}).
+    Dans Apps Script : un seul fichier .gs (le nouveau Code.gs), puis Déployer &gt; Gérer les déploiements &gt; crayon &gt; Nouvelle version.</span></div>`;
+}
 function header(titre, actions) {
-  return `<header class="hdr"><div class="hdr-top"><span class="date">${esc(dateDuJour())}</span>${syncHtml()}</div>` +
+  return alerteScript() + `<header class="hdr"><div class="hdr-top"><span class="date">${esc(dateDuJour())}</span>${syncHtml()}</div>` +
     (actions ? `<div class="titre-ligne"><h1>${titre}</h1><div class="titre-actions">${actions}</div></div>` : `<h1>${titre}</h1>`) +
     `</header>`;
 }
@@ -985,13 +1005,31 @@ function listHtml() {
     (items.length > max ? `<p class="more">+ ${items.length - max} autres : affinez la recherche</p>` : '');
 }
 
+/** Compteur des pointés du jour (chaque numéro compte : colis d'absents et hors liste compris). */
+function comptePointes() {
+  const l = S.passages.filter(p => !String(p.statut || '').startsWith('Annulé'));
+  return {
+    total: l.length,
+    absents: l.filter(p => p.recuperePar).length,
+    hors: l.filter(p => estHorsListe(p)).length,
+    prio: l.filter(p => isP(p.numero)).length,
+    remis: l.filter(p => p.statut === STATUT_SERVI).length
+  };
+}
+function lignePointes() {
+  const c = comptePointes();
+  const det = [c.prio ? `${c.prio} prioritaire${c.prio > 1 ? 's' : ''}` : '', c.absents ? `${c.absents} colis d'absent${c.absents > 1 ? 's' : ''}` : '',
+    c.hors ? `${c.hors} hors liste` : ''].filter(Boolean).join(' · ');
+  return `<div class="compteur-pointes" role="status">${ic('users', 18, 2.4)} <b>${c.total}</b> pointé${c.total > 1 ? 's' : ''} aujourd'hui<span class="cp-sur"> sur ${S.benef.length} inscrits</span>${det ? `<span class="cp-det">${det}</span>` : ''}</div>`;
+}
 function viewPointage() {
   return `${header('Pointage')}
   <div class="stats">
-    <div class="stat"><span>Arrivés</span><b>${S.passages.length}</b></div>
+    <div class="stat"><span>Pointés</span><b>${comptePointes().total}</b><small class="stat-sur">sur ${S.benef.length} inscrits</small></div>
     <div class="stat"><span>Prochain n°</span><b class="ok">${nextNum(false)}</b></div>
     <div class="stat"><span>Prioritaires</span><b class="pc">${nextNum(true)}</b></div>
   </div>
+  ${(() => { const c = comptePointes(); const d = [c.prio ? c.prio + ' prio.' : '', c.absents ? c.absents + " colis d'absent" + (c.absents > 1 ? 's' : '') : '', c.hors ? c.hors + ' hors liste' : ''].filter(Boolean).join(' · '); return d ? `<p class="stats-det">dont ${d}</p>` : ''; })()}
   <div class="search">
     <label for="q">Rechercher un bénéficiaire</label>
     <div class="sbox">${ic('search', 22, 2)}<input id="q" type="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Nom ou prénom…" value="${esc(S.query)}"></div>
@@ -1407,6 +1445,7 @@ function viewFile() {
       .map(([t, icone, nom, n]) => `<button type="button" role="tab" aria-selected="${S.tab === t}" data-action="tab" data-tab="${t}" aria-label="${nom} : ${n}">
         <span class="t-haut">${ic(icone, 20, 2.2)}<span class="t-nb">${n}</span></span><span>${nom}</span></button>`).join('')}
   </div>
+  ${lignePointes()}
   ${bandeauGestion()}
   ${nextHtml}
   ${S.tab === 'attente' && attente.length >= 2 ? `<div class="fin-file" style="padding-bottom:6px"><button type="button" class="fin-btn" data-action="reorg">${ic('deplacer', 18)} Modifier l'ordre de la file</button></div>` : ''}
@@ -1639,7 +1678,7 @@ function viewBenef() {
   </div>
   <p class="count">${S.benef.length} bénéficiaire(s) · dont ${nbPrio} prioritaire(s)${nbExp ? ` · ${nbExp} aide(s) expirée(s)` : ''}</p>
   <div class="list" id="listb">${listeGestionHtml()}</div>
-  <p class="more">Version de l'application : ${VERSION_APPLI}</p>
+  <p class="more">Version de l'application : ${VERSION_APPLI}<br>Version du script Google : ${esc(S.versionScript || 'ancienne (pas à jour)')}${S.versionScript === VERSION_SCRIPT_ATTENDUE ? ' ✓' : ` – attendue : ${VERSION_SCRIPT_ATTENDUE}`}</p>
   <button type="button" class="link" style="margin:0 20px 12px" data-action="deconnexion">Se déconnecter de ce téléphone</button>
   ${S.benef.length ? `<button type="button" class="link danger-link" style="margin:0 20px 12px" data-action="vider">Supprimer toute la liste</button>` : ''}
   ${nav()}`;
@@ -2380,7 +2419,8 @@ async function actualiserFile() {
     const etat = await api('getFile');
     const gAvant = JSON.stringify(S.gestion);
     if (etat.gestion !== undefined) S.gestion = etat.gestion;
-    if (JSON.stringify(S.gestion) !== gAvant) render(); // un autre téléphone a pris ou libéré la gestion
+    const vAvant = S.versionScript; S.versionScript = etat.script || '';
+    if (JSON.stringify(S.gestion) !== gAvant || vAvant !== S.versionScript) render(); // un autre téléphone a pris ou libéré la gestion
     const avant = signatureFile(S.passages) + signatureFile(S.procurations);
     const ancProc = S.procurations;
     const apres = fusionnerEnCours(separerPassages(etat.passages || []));
