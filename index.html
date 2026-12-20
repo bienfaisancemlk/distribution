@@ -543,8 +543,8 @@ const TYPES_CAPSULES = ['Nespresso', 'Dolce Gusto', 'Senseo', 'Tassimo'];
 const STATUT_ATTENTE = 'En attente';
 const STATUT_PAYE = 'Payé';     // passé à la caisse, colis pas encore remis
 const STATUT_SERVI = 'Servi';   // colis remis
-const VERSION_APPLI = '20/12/2026 – liste des doublons possibles';
-const VERSION_SCRIPT_ATTENDUE = '2026-12-20c'; // doit être égale à VERSION_SCRIPT dans Code.gs
+const VERSION_APPLI = '20/12/2026 – rapport Excel avec le PDF';
+const VERSION_SCRIPT_ATTENDUE = '2026-12-20d'; // doit être égale à VERSION_SCRIPT dans Code.gs
 // Onglet de la file mémorisé sur chaque téléphone (la caisse sur « Caisse », l'équipe des colis sur « À servir »)
 function lireOnglet() { try { const t = localStorage.getItem('fa_onglet'); return ['attente', 'aservir', 'servis'].includes(t) ? t : 'attente'; } catch (_) { return 'attente'; } }
 function memoriserOnglet(t) { try { localStorage.setItem('fa_onglet', t); } catch (_) {} }
@@ -1477,7 +1477,7 @@ function viewFile() {
 
   // Boutons du rapport en haut de l'écran, toujours accessibles sans faire défiler
   const actionsRapport = S.passages.length
-    ? `<button type="button" class="btn-rapport" data-action="cloturer" aria-label="Clôturer la distribution et créer le rapport PDF">${ic('doc', 18)} Rapport PDF</button>` +
+    ? `<button type="button" class="btn-rapport" data-action="cloturer" aria-label="Clôturer la distribution et créer le rapport PDF et Excel">${ic('doc', 18)} Rapport</button>` +
       (S.dernierRapport ? `<button type="button" class="lien-rapport" data-action="ouvrirRapport">Voir le rapport du jour</button>` : '')
     : '';
   return `${header("File d'attente", actionsRapport)}
@@ -1494,7 +1494,7 @@ function viewFile() {
   ${S.passages.length ? `<div class="fin-file ${densite(liste.length) ? 'serre' : ''}">
     <button type="button" class="fin-btn bleu" data-action="imprimerPreparation">${ic('imprimer', 18)} Imprimer la feuille de préparation</button>
     <button type="button" class="fin-btn bleu" data-action="preparation">${ic('colis', 18)} Feuille de préparation (PDF)</button>
-    <button type="button" class="fin-btn" data-action="cloturer">${ic('doc', 18)} Clôturer · rapport PDF</button>
+    <button type="button" class="fin-btn" data-action="cloturer">${ic('doc', 18)} Clôturer · rapport PDF + Excel</button>
     ${S.dernierRapport ? `<button type="button" class="fin-btn" data-action="ouvrirRapport">${ic('doc', 18)} Voir le rapport du jour</button>` : ''}
     <button type="button" class="fin-btn danger" data-action="reinit">Réinitialiser la file</button>
   </div>` : ''}
@@ -1838,15 +1838,16 @@ async function cloturer() {
   const attente = S.passages.filter(p => p.statut === STATUT_ATTENTE).length;
   const avert = (attente ? `\n\nAttention : ${attente} personne(s) pas encore passée(s) à la caisse.` : '') +
     (payes ? `\n\nAttention : ${payes} personne(s) ont payé mais n'ont pas reçu leur colis.` : '');
-  if (!confirm(`Clôturer la distribution et créer le rapport PDF ?\n\n${servis} colis remis${procu ? ` (dont ${procu} récupéré(s) pour des absents)` : ''}.${avert}\n\nLa file d'attente n'est pas modifiée.`)) return;
+  if (!confirm(`Clôturer la distribution et créer le rapport (PDF + Excel) ?\n\n${servis} colis remis${procu ? ` (dont ${procu} récupéré(s) pour des absents)` : ''}.${avert}\n\nLa file d'attente n'est pas modifiée.`)) return;
   S.busy = true;
-  toast('Création du rapport PDF… (quelques secondes)');
+  toast('Création du rapport PDF + Excel… (quelques secondes)');
   try {
     const r = await api('cloturerDistribution');
     appliquer(r.etat);
     const mail = r.emailErreur ? ` · e-mail NON envoyé : ${r.emailErreur}`
       : r.emailDestinataires ? ` · envoyé par e-mail (${r.emailDestinataires} destinataire${r.emailDestinataires > 1 ? 's' : ''})` : '';
-    toast(`Rapport créé : ${r.servis} colis remis, encaissé ${euro(r.totalColis)}${mail}`, { label: 'Ouvrir', fn: () => ouvrirRapport(r.url) });
+    const xl = r.excelErreur ? ` · Excel NON créé : ${r.excelErreur}` : r.excelUrl ? ' · PDF + Excel' : '';
+    toast(`Rapport créé : ${r.servis} colis remis, encaissé ${euro(r.totalColis)}${xl}${mail}`, { label: 'Ouvrir', fn: () => ouvrirRapport(r.url) });
   } catch (e) { toast(msg(e)); }
   finally { S.busy = false; }
 }
