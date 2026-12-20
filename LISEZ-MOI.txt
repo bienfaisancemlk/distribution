@@ -1,0 +1,152 @@
+FILE D'ATTENTE – APPLICATION INSTALLABLE (version du 20/12/2026 – connexion unique par code d'équipe)
+==================================================================
+
+Contenu du dossier
+  Code.gs               -> à coller dans Apps Script (remplace l'ancien Code.gs)
+  index.html            -> l'application (à mettre sur GitHub)
+  manifest.webmanifest  -> fiche d'installation (nom, icône, plein écran)
+  sw.js                 -> ouverture rapide de l'application
+  icons/                -> icônes (5 fichiers)
+
+ÉTAPE 1 – Le script Google (une seule fois)
+  1. Ouvrez le Google Sheets > Extensions > Apps Script.
+  2. Remplacez tout le contenu de Code.gs par le nouveau Code.gs. Enregistrez.
+     (Le fichier Index.html du script n'est plus utilisé : vous pouvez le laisser.)
+  3. Paramètres du projet (roue dentée) > Propriétés du script > Ajouter :
+       CODE_ACCES  =  le code de l'équipe (ex. Colis-2026!, 8 caractères minimum)
+     Les propriétés EMAIL_RAPPORT, FICHIER_EXCEL… déjà créées restent valables.
+  4. Choisissez la fonction « installer » > Exécuter (accepter les autorisations).
+  5. Déployer > Nouveau déploiement > type « Application Web » :
+       Exécuter en tant que : Moi
+       Qui a accès : Tout le monde
+     > Déployer > copiez l'URL de l'application Web (elle finit par /exec).
+  Test : ouvrir cette URL dans le navigateur doit afficher {"ok":true,...}
+
+ÉTAPE 2 – Coller l'adresse dans l'application
+  Ouvrez index.html avec un éditeur de texte (Bloc-notes), cherchez la ligne
+     const API_URL = 'COLLEZ_ICI_L_URL_DU_SCRIPT';
+  et remplacez COLLEZ_ICI_L_URL_DU_SCRIPT par l'URL /exec (garder les apostrophes).
+
+ÉTAPE 3 – Mettre en ligne sur GitHub Pages (gratuit)
+  1. Créez un compte sur github.com.
+  2. « New repository » : nom file-attente, Public, cocher « Add a README » > Create.
+  3. « Add file » > « Upload files » : glissez index.html, manifest.webmanifest,
+     sw.js ET le dossier icons > « Commit changes ».
+  4. Settings > Pages > Source : « Deploy from a branch », branche main, dossier / (root) > Save.
+  5. Après 1 à 2 minutes, l'adresse s'affiche :
+       https://VOTRE-NOM.github.io/file-attente/
+
+ÉTAPE 4 – Installer sur chaque téléphone
+  Android (Chrome) : ouvrir l'adresse > menu ⋮ > « Installer l'application »
+                     (ou « Ajouter à l'écran d'accueil »).
+  iPhone (Safari)  : ouvrir l'adresse > bouton Partager > « Sur l'écran d'accueil ».
+  Ouvrir l'icône « File d'attente » > saisir le code de l'équipe (mémorisé ensuite).
+
+Mettre à jour plus tard
+  - Changement de Code.gs : Déployer > Gérer les déploiements > crayon >
+    Version « Nouvelle version » > Déployer (l'URL /exec ne change pas).
+  - Changement d'index.html : le remplacer sur GitHub (Upload files). Les téléphones
+    prennent la nouvelle version à la prochaine ouverture.
+
+Sécurité
+  - Ne communiquez le code qu'aux bénévoles. Pour le changer : modifier CODE_ACCES ;
+    tous les téléphones redemanderont le nouveau code.
+  - Après 20 codes faux, l'accès est bloqué 15 minutes.
+  - Les données restent dans votre Google Sheets ; GitHub ne contient que l'interface.
+  - « Se déconnecter de ce téléphone » : en bas de l'écran Bénéficiaires.
+
+Colis récupéré pour un absent (procuration)
+  Trois accès possibles, une fois la personne présente pointée :
+   - bouton « + Colis absent » dans le bandeau vert qui suit le pointage ;
+   - File d'attente : bouton « Récupère aussi le colis d'un absent » (prochain à appeler),
+     ou toucher le nom d'une personne pour ouvrir sa fiche ;
+   - fiche de la personne : « Récupère aussi le colis de… ».
+  Chercher l'absent > Ajouter. Le colis de l'absent reçoit SON PROPRE numéro (le suivant
+  de la file, ou un numéro P si l'absent est prioritaire). Il passe séparément :
+  son propre « Payé » à la caisse et son propre « Colis remis ». Les deux numéros
+  affichent le lien « récupère aussi le colis de… » / « récupéré par… ».
+
+File d'attente sans doublon
+  Un numéro n'apparaît qu'une seule fois et une personne n'est pointée qu'une seule fois.
+  Si la feuille Passages en contient quand même (ancienne version, saisie à la main dans
+  Sheets), le script les corrige tout seul à la lecture suivante :
+   - même personne pointée deux fois : le 2e pointage encore en attente est supprimé ;
+   - même numéro sur deux lignes : la 2e ligne prend le numéro suivant de sa série.
+  Dans le rapport PDF, l'absent apparaît « Servi par procuration : récupéré par … ».
+  Dans le Google Sheets (onglet Passages), colonnes K et L ajoutées automatiquement.
+
+Caisse puis remise du colis (2 équipes)
+  File d'attente, 3 onglets (chaque téléphone retient le sien) :
+   - Caisse   : « Payé » quand la personne a payé -> elle passe dans « À servir » ;
+   - À servir : téléphone de l'équipe des colis, dans l'ordre de paiement ; « Colis remis » ;
+   - Remis    : colis remis (« Remettre à servir » en cas d'erreur).
+  Erreur de caisse : bouton « Annuler » du message, ou fiche > « Annuler le paiement ».
+  Rapport PDF : heure de paiement et heure de remise, total encaissé, liste des
+  personnes qui ont payé sans avoir reçu leur colis.
+  Google Sheets (onglet Passages) : colonne M « Heure paiement » ajoutée automatiquement.
+
+Régime alimentaire et feuille de préparation
+  Fiche du bénéficiaire > carte « Régime alimentaire » (ou Modifier la fiche) :
+  cases Sans porc, Halal, Végétarien, Sans gluten, Sans lactose, Diabétique,
+  allergie à préciser, remarque pour le colis. Le foyer reste le chiffre du fichier.
+  Saisie dans l'application uniquement : colonnes « Régime (appli) » et
+  « Remarque colis (appli) » ajoutées automatiquement dans le Google Sheets ;
+  la synchro avec l'Excel n'y touche jamais.
+  Affichage : grand encadré sur la carte bleue « À servir » (équipe des colis),
+  étiquettes orange ailleurs, et dans les colis récupérés pour un absent.
+  File d'attente > « Feuille de préparation des colis » : PDF téléchargé sur le
+  téléphone (à préparer / déjà remis, foyer, régime, remarque, case à cocher),
+  non enregistré dans Google Drive.
+
+Postes de préparation (onglet À servir, téléphone partagé)
+  Régler le nombre de postes avec − / + (mémorisé sur le téléphone).
+  « À préparer » : toucher le numéro du poste (1, 2, 3…) sous le colis choisi.
+  « En préparation » : une carte par colis avec son poste, le foyer, le régime ;
+  le préparateur appuie sur « Colis remis » (ou « Libérer » pour le remettre à préparer).
+  Le poste apparaît dans l'onglet Remis, le rapport PDF et la feuille de préparation.
+  Google Sheets (onglet Passages) : colonne N « Poste » ajoutée automatiquement.
+
+Composition du foyer, régime et café (comme la fiche papier)
+  Composition (♀ femmes / ♂ hommes, bébés, enfants, jeunes, adultes, seniors) :
+  lue dans les colonnes du fichier Excel (Nb Femmes, Nb Hommes, SENIOR… BEBE),
+  mise à jour par la synchro ; rien à saisir dans l'application.
+  Régime : Mange de tout / Sans porc / Halal / Végétarien (+ autres restrictions si besoin).
+  Café : Soluble / Moulu / Capsules (préciser le type) / Pas de café.
+  Régime, café et remarque se saisissent dans l'application (colonnes « (appli) »
+  du Google Sheets, jamais touchées par la synchro).
+
+Colonnes du fichier Excel REGIME / CAFE / REMARQUE COLIS (facultatives)
+  Titres sur la ligne des titres : REGIME, CAFE, REMARQUE COLIS.
+  Écriture libre, variantes reconnues (ex. « mange de tt », « sans porc, allergie aux
+  arachides », « capsules nespresso », « dosettes senseo », « pas de café »).
+  Case remplie dans l'Excel : elle s'impose à la synchro. Case vide : la saisie faite
+  dans l'application est gardée.
+
+Fiche colis des préparateurs (onglet À servir)
+  4 cases : Foyer (♀/♂ et âges) · Régime · Café · Hygiène (+ remarque).
+  Hygiène déduite de la composition : Serviettes = au moins une femme de 15 à 59 ans,
+  Rasoirs = au moins un homme de 15 ans et plus ; « ? » = possible selon l'âge.
+  Prix, dette et validité de l'aide ne sont pas affichés aux préparateurs.
+
+Impression de la feuille de préparation (imprimante A4)
+  File d'attente > « Imprimer la feuille de préparation » : aperçu, puis « Imprimer »
+  (format A4 paysage). Android : service d'impression de la marque ; iPhone : AirPrint.
+
+Connexion
+  Un seul code pour toute l'équipe : propriété du script CODE_ACCES. Pas de comptes ni de PIN.
+
+
+Un seul téléphone gère la file + historique
+  Tout le monde garde le même code d'équipe. À la connexion, chaque téléphone reçoit un nom
+  (Accueil, Caisse, Colis, un prénom…) qui apparaît dans l'historique.
+  Écran File d'attente, bandeau gris : « Gérer la file ». Le téléphone qui gère la file (bandeau
+  vert) est le SEUL à pouvoir : insérer, modifier l'ordre, annuler un pointage ou un paiement,
+  « Colis pas remis », retirer un colis d'absent, réinitialiser la file.
+  Les autres téléphones sont en lecture seule pour ces actions, mais gardent leur travail :
+  pointer, « Payé », « Colis remis », choisir un poste.
+  Chacun peut annuler SA PROPRE dernière action sur un numéro pendant 10 minutes
+  (bouton « Annuler » qui s'affiche juste après).
+  Si un autre téléphone prend la gestion, c'est noté dans l'historique. La gestion est remise
+  à zéro chaque jour.
+  Bouton « Historique » : toutes les modifications du jour (heure, téléphone, action, numéro,
+  personne). Aussi dans l'onglet « Historique » du fichier Google Sheets.
