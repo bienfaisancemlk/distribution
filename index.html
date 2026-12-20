@@ -514,6 +514,16 @@ body.lecture-seule [data-action=retirerColis]{display:none!important}
 @media (min-width: 1200px){
   body.vue-colis .prep-liste,body.vue-colis .postes-liste{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))}
 }
+.dbl{padding:0 16px 24px;display:flex;flex-direction:column;gap:12px}
+.dbl-intro,.dbl-aide{font-size:14px;line-height:1.4;color:var(--ink);margin:4px 2px}
+.dbl-aide{background:#FFF8E1;border:1px solid #F0C36D;border-radius:12px;padding:10px 12px}
+.dbl-groupe{background:var(--card);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px;border-left:5px solid #F08C00}
+.dbl-raison{margin:0;font-size:13px;font-weight:700;color:#B35900;display:flex;gap:6px;align-items:flex-start}
+.dbl-fiche{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:#fff;border:2px solid #E0E0E0;border-radius:12px;padding:8px 10px;color:var(--ink);width:100%}
+.dbl-nom{font-size:17px;font-weight:800}
+.dbl-ligne{font-size:14px;font-weight:700;color:#245E8F}
+.dbl-det{font-size:13px;color:var(--muted)}
+.dbl-pointe{font-size:13px;font-weight:700;color:var(--green-d)}
 </style>
 </head>
 <body>
@@ -533,8 +543,8 @@ const TYPES_CAPSULES = ['Nespresso', 'Dolce Gusto', 'Senseo', 'Tassimo'];
 const STATUT_ATTENTE = 'En attente';
 const STATUT_PAYE = 'Payé';     // passé à la caisse, colis pas encore remis
 const STATUT_SERVI = 'Servi';   // colis remis
-const VERSION_APPLI = '20/12/2026 – écran À servir optimisé (téléphone, tablette, ordinateur)';
-const VERSION_SCRIPT_ATTENDUE = '2026-12-20b'; // doit être égale à VERSION_SCRIPT dans Code.gs
+const VERSION_APPLI = '20/12/2026 – liste des doublons possibles';
+const VERSION_SCRIPT_ATTENDUE = '2026-12-20c'; // doit être égale à VERSION_SCRIPT dans Code.gs
 // Onglet de la file mémorisé sur chaque téléphone (la caisse sur « Caisse », l'équipe des colis sur « À servir »)
 function lireOnglet() { try { const t = localStorage.getItem('fa_onglet'); return ['attente', 'aservir', 'servis'].includes(t) ? t : 'attente'; } catch (_) { return 'attente'; } }
 function memoriserOnglet(t) { try { localStorage.setItem('fa_onglet', t); } catch (_) {} }
@@ -546,7 +556,7 @@ const S = {
   loaded: false, benef: [], passages: [], today: '',
   view: 'pointage', query: '', queryB: '', filtreB: 'tous', ficheId: null, retour: 'pointage', tab: lireOnglet(), nbPostes: lireNbPostes(), edit: null,
   busy: false, sync: 'ok', confirmation: null, insertion: null, reorg: null, derniereSynchro: '', prixNouveau: 5, code: '', loginErr: '', procurations: [], procuration: null, queryP: '',
-  gestion: null, historique: null, queryH: '', versionScript: null
+  gestion: null, historique: null, queryH: '', versionScript: null, doublons: null
 };
 const $app = document.getElementById('app');
 const el = id => document.getElementById(id);
@@ -945,7 +955,7 @@ function render() {
   document.body.classList.toggle('lecture-seule', !jeGere());
   document.body.classList.toggle('vue-colis', S.view === 'file' && S.tab === 'aservir' && !S.reorg);
   if (!jeGere() && (S.view === 'inserer' || S.reorg)) { S.reorg = null; if (S.view === 'inserer') { S.insertion = null; S.view = 'file'; } }
-  const vues = { pointage: viewPointage, fiche: viewFiche, file: viewFile, benef: viewBenef, form: viewForm, import: viewImport, inserer: viewInserer, procuration: viewProcuration, historique: viewHistorique };
+  const vues = { pointage: viewPointage, fiche: viewFiche, file: viewFile, benef: viewBenef, form: viewForm, import: viewImport, inserer: viewInserer, procuration: viewProcuration, historique: viewHistorique, doublons: viewDoublons };
   const actif = document.activeElement;
   const garde = actif && actif.id && actif.tagName === 'INPUT' && $app.contains(actif)
     ? { id: actif.id, debut: actif.selectionStart, fin: actif.selectionEnd } : null;
@@ -1115,7 +1125,7 @@ function viewFiche() {
   }
 
   return `<header class="top">
-    <button type="button" class="iconbtn" data-action="go" data-view="${S.retour === 'benef' || S.retour === 'file' ? S.retour : 'pointage'}" aria-label="Retour">${ic('back', 26)}</button>
+    <button type="button" class="iconbtn" data-action="go" data-view="${S.retour === 'benef' || S.retour === 'file' || S.retour === 'doublons' ? S.retour : 'pointage'}" aria-label="Retour">${ic('back', 26)}</button>
     <span class="toptitle">Fiche bénéficiaire</span>
   </header>
   <div class="ident">
@@ -1707,12 +1717,50 @@ function viewBenef() {
     <button type="button" data-action="filtreB" data-f="tous" aria-pressed="${S.filtreB !== 'renouveler'}">Tous · ${S.benef.length}</button>
     <button type="button" data-action="filtreB" data-f="renouveler" aria-pressed="${S.filtreB === 'renouveler'}">À renouveler · ${nbRenouv}</button>
   </div>
-  <p class="count">${S.benef.length} bénéficiaire(s) · dont ${nbPrio} prioritaire(s)${nbExp ? ` · ${nbExp} aide(s) expirée(s)` : ''}</p>
+  <p class="count">${S.benef.length} bénéficiaire(s) · dont ${nbPrio} prioritaire(s)${nbExp ? ` · ${nbExp} aide(s) expirée(s)` : ''}
+    · <button type="button" class="link" data-action="doublons">${ic('users', 15, 2.4)} Doublons possibles</button></p>
   <div class="list" id="listb">${listeGestionHtml()}</div>
   <p class="more">Version de l'application : ${VERSION_APPLI}<br>Version du script Google : ${esc(S.versionScript || 'ancienne (pas à jour)')}${S.versionScript === VERSION_SCRIPT_ATTENDUE ? ' ✓' : ` – attendue : ${VERSION_SCRIPT_ATTENDUE}`}</p>
   <button type="button" class="link" style="margin:0 20px 12px" data-action="deconnexion">Se déconnecter de ce téléphone</button>
   ${S.benef.length ? `<button type="button" class="link danger-link" style="margin:0 20px 12px" data-action="vider">Supprimer toute la liste</button>` : ''}
   ${nav()}`;
+}
+
+/* ---------- Doublons possibles (liste seulement, rien n'est modifié) ---------- */
+async function ouvrirDoublons() {
+  S.view = 'doublons'; S.doublons = null; render(); scrollTop();
+  try { S.doublons = await api('doublonsBeneficiaires'); }
+  catch (e) { S.doublons = { erreur: msg(e), groupes: [] }; }
+  if (S.view === 'doublons') render();
+}
+function viewDoublons() {
+  const d = S.doublons;
+  let corps;
+  if (!d) corps = '<p class="empty">Recherche des doublons…</p>';
+  else if (d.erreur) corps = `<p class="empty">${esc(d.erreur)}</p>`;
+  else if (!d.groupes.length) corps = `<p class="empty">${ic('check', 20, 2.6)} Aucun doublon probable parmi les ${d.total} bénéficiaires.</p>`;
+  else corps = `<p class="dbl-intro"><b>${d.groupes.length}</b> groupe(s) de fiches qui se ressemblent, sur ${d.total} bénéficiaires.
+      Rien n'est modifié ici : vérifiez, puis corrigez dans le Google Sheets (onglet « ${esc(d.onglet)} ») <b>et</b> dans l'Excel « Fiche_caisse ».</p>` +
+    d.groupes.map(g => `<section class="dbl-groupe">
+      <p class="dbl-raison">${ic('alert', 15, 2.4)} ${g.raisons.map(esc).join(' · ')}</p>
+      ${g.fiches.map(f => `<button type="button" class="dbl-fiche" data-action="fiche" data-id="${esc(f.id)}">
+        <span class="dbl-nom">${esc(`${f.nom} ${f.prenom}`.replace(/\s+/g, ' ').trim())}${f.prioritaire ? ' <span class="badge">Prioritaire</span>' : ''}</span>
+        <span class="dbl-ligne">Ligne ${esc(f.ligne)} du Google Sheets</span>
+        <span class="dbl-det">${[f.foyer ? `Foyer ${f.foyer} pers.` : '', f.montant !== null && f.montant !== undefined && f.montant !== '' ? euro(f.montant) : '',
+          f.validite ? `valide jusqu'au ${dateFr(f.validite)}` : 'validité non renseignée'].filter(Boolean).map(esc).join(' · ')}</span>
+        ${f.pointeAujourdhui ? `<span class="dbl-pointe">Pointé aujourd'hui · n° ${esc(f.pointeAujourdhui)}</span>` : ''}
+      </button>`).join('')}
+    </section>`).join('') +
+    `<p class="dbl-aide"><b>Pour corriger :</b> gardez la fiche écrite comme dans l'Excel. Supprimez l'autre ligne dans le Google Sheets
+      (clic droit sur le numéro de ligne &gt; Supprimer la ligne), ou corrigez son orthographe. Corrigez aussi l'Excel s'il contient les deux
+      orthographes : sinon la prochaine synchro recréera la fiche en trop. Évitez de supprimer une fiche pointée aujourd'hui.</p>`;
+  return `<header class="top">
+    <button type="button" class="iconbtn" data-action="go" data-view="benef" aria-label="Retour">${ic('back', 26)}</button>
+    <h1 class="h2">Doublons possibles</h1>
+  </header>
+  <div class="dbl">${corps}
+    ${d ? `<button type="button" class="fin-btn" style="margin:4px 0 16px" data-action="doublons">${ic('sync', 18)} Relancer la recherche</button>` : ''}
+  </div>`;
 }
 
 function ouvrirRapport(url) {
@@ -2334,12 +2382,13 @@ $app.addEventListener('click', ev => {
     case 'prendreGestion': prendreGestion(); break;
     case 'libererGestion': libererGestion(); break;
     case 'historique': ouvrirHistorique(); break;
+    case 'doublons': ouvrirDoublons(); break;
     case 'go':
       if (d.view === 'nouveau') openForm(null);
       else { S.view = d.view; render(); scrollTop(); }
       break;
     case 'fiche':
-      if (S.view === 'pointage' || S.view === 'benef' || S.view === 'file') S.retour = S.view;
+      if (S.view === 'pointage' || S.view === 'benef' || S.view === 'file' || S.view === 'doublons') S.retour = S.view;
       S.ficheId = d.id; S.view = 'fiche'; render(); scrollTop();
       break;
     case 'pointer': pointer(d.id); break;
