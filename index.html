@@ -524,6 +524,16 @@ body.lecture-seule [data-action=retirerColis]{display:none!important}
 .dbl-ligne{font-size:14px;font-weight:700;color:#245E8F}
 .dbl-det{font-size:13px;color:var(--muted)}
 .dbl-pointe{font-size:13px;font-weight:700;color:var(--green-d)}
+.alertes-ligne{display:flex;justify-content:flex-end;margin:4px 12px 0}
+.alertes-bascule{min-height:34px;padding:2px 10px;border-radius:999px;border:2px solid #BDBDBD;background:#fff;color:#555;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:4px}
+.alertes-bascule.on{border-color:#B35900;color:#B35900}
+.alertes-file{margin:6px 12px 4px;padding:10px 12px;border-radius:12px;background:#FFF3E0;border:3px solid #F08C00;display:flex;flex-direction:column;gap:6px;animation:al-clignote 1s ease-in-out 3}
+.alertes-file p{margin:0;font-size:15px;line-height:1.35}
+.alertes-file .al-prio{color:#8E1B1B}
+.alertes-file .al-h{font-size:12px;color:#777;font-variant-numeric:tabular-nums}
+.alertes-file .al-ok{align-self:stretch;min-height:44px;border:0;border-radius:10px;background:#F08C00;color:#fff;font-size:16px;font-weight:800}
+@keyframes al-clignote{50%{background:#FFE0B2}}
+@media (min-width: 760px){ body.vue-colis .alertes-file,body.vue-colis .alertes-ligne{max-width:736px;margin-left:auto;margin-right:auto} }
 </style>
 </head>
 <body>
@@ -543,8 +553,8 @@ const TYPES_CAPSULES = ['Nespresso', 'Dolce Gusto', 'Senseo', 'Tassimo'];
 const STATUT_ATTENTE = 'En attente';
 const STATUT_PAYE = 'Payé';     // passé à la caisse, colis pas encore remis
 const STATUT_SERVI = 'Servi';   // colis remis
-const VERSION_APPLI = '20/12/2026 – rapport Excel avec le PDF';
-const VERSION_SCRIPT_ATTENDUE = '2026-12-20d'; // doit être égale à VERSION_SCRIPT dans Code.gs
+const VERSION_APPLI = '21/12/2026 – alertes « À servir » (prioritaire, ordre modifié)';
+const VERSION_SCRIPT_ATTENDUE = '2026-12-20e'; // doit être égale à VERSION_SCRIPT dans Code.gs
 // Onglet de la file mémorisé sur chaque téléphone (la caisse sur « Caisse », l'équipe des colis sur « À servir »)
 function lireOnglet() { try { const t = localStorage.getItem('fa_onglet'); return ['attente', 'aservir', 'servis'].includes(t) ? t : 'attente'; } catch (_) { return 'attente'; } }
 function memoriserOnglet(t) { try { localStorage.setItem('fa_onglet', t); } catch (_) {} }
@@ -1488,6 +1498,7 @@ function viewFile() {
   </div>
   ${S.tab === 'aservir' ? '' : lignePointes()}
   ${bandeauGestion()}
+  ${S.tab === 'aservir' ? bandeauAlertes() : ''}
   ${nextHtml}
   ${S.tab === 'attente' && attente.length >= 2 ? `<div class="fin-file" style="padding-bottom:6px"><button type="button" class="fin-btn" data-action="reorg">${ic('deplacer', 18)} Modifier l'ordre de la file</button></div>` : ''}
   <div class="list list-file ${densite(liste.length)}">${lignes}</div>
@@ -1891,6 +1902,7 @@ async function synchroniser() {
     appliquer(r.etat);
     const parties = [`${r.ajoutes} ajoutée(s)`, `${r.misAJour} mise(s) à jour`];
     if (r.gardes > 0) parties.push(`${r.gardes} gardée(s) (absentes du fichier)`);
+    if (r.saisiesGardees > 0) parties.push(`${r.saisiesGardees} saisie(s) de l\u2019appli conservée(s)`);
     toast(`Liste synchronisée : ${parties.join(', ')}`);
   } catch (e) { toast(msg(e)); render(); }
   finally { S.busy = false; }
@@ -2384,6 +2396,8 @@ $app.addEventListener('click', ev => {
     case 'libererGestion': libererGestion(); break;
     case 'historique': ouvrirHistorique(); break;
     case 'doublons': ouvrirDoublons(); break;
+    case 'basculerAlertes': basculerAlertes(); break;
+    case 'alertesOk': S.alertes = []; render(); break;
     case 'go':
       if (d.view === 'nouveau') openForm(null);
       else { S.view = d.view; render(); scrollTop(); }
@@ -2494,6 +2508,61 @@ $app.addEventListener('keydown', ev => {
 //  - écran Pointage : toutes les 10 s
 //  - autres écrans : liste complète toutes les 60 s
 let derniereActu = 0, derniereComplete = Date.now();
+/* ---------- Alertes pour l'équipe « À servir » : prioritaire pointé, ordre de la file modifié ---------- */
+function alertesActives() { try { return localStorage.getItem('fa_alertes') !== 'non'; } catch (_) { return true; } }
+function basculerAlertes() {
+  try { localStorage.setItem('fa_alertes', alertesActives() ? 'non' : 'oui'); } catch (_) {}
+  if (alertesActives()) { bip(); toast('Alertes activées sur ce téléphone (son + vibration).'); } else toast('Alertes désactivées sur ce téléphone.');
+  render();
+}
+let audioCtx = null;
+function bip() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    [0, 0.25].forEach(t => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, audioCtx.currentTime + t);
+      g.gain.exponentialRampToValueAtTime(0.3, audioCtx.currentTime + t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + t + 0.18);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(audioCtx.currentTime + t); o.stop(audioCtx.currentTime + t + 0.2);
+    });
+  } catch (_) {}
+}
+/** Compare la file avant / après un rafraîchissement et renvoie les messages à afficher. */
+function evenementsFile(avant, apres) {
+  const msgs = [];
+  const parId = new Map(avant.map(p => [p.id, p]));
+  const nomDe = p => esc(`${p.nom} ${p.prenom}`.trim());
+  apres.filter(p => isP(p.numero) && !parId.has(p.id))
+    .forEach(p => msgs.push({ type: 'prio', html: `<b>Prioritaire pointé : ${esc(p.numero)}</b> · ${nomDe(p)}` }));
+  const deplaces = apres.filter(p => parId.has(p.id) && parId.get(p.id).numero !== p.numero);
+  if (deplaces.length) {
+    const det = deplaces.slice(0, 4).map(p => `${nomDe(p)} : n° ${esc(parId.get(p.id).numero)} → <b>${esc(p.numero)}</b>`).join('<br>');
+    msgs.push({ type: 'ordre', html: `<b>Ordre de la file modifié</b> (${deplaces.length} numéro${deplaces.length > 1 ? 's' : ''})<br>${det}${deplaces.length > 4 ? '<br>…' : ''}` });
+  }
+  return msgs;
+}
+function signalerEvenements(msgs) {
+  if (!msgs.length || !alertesActives() || S.view !== 'file' || S.tab !== 'aservir') return;
+  const maintenant = new Date();
+  const hh = String(maintenant.getHours()).padStart(2, '0') + 'h' + String(maintenant.getMinutes()).padStart(2, '0');
+  S.alertes = (S.alertes || []).concat(msgs.map(m => Object.assign({ heure: hh }, m))).slice(-6);
+  try { if (navigator.vibrate) navigator.vibrate([250, 120, 250]); } catch (_) {}
+  bip();
+}
+function bandeauAlertes() {
+  const bouton = `<button type="button" class="alertes-bascule ${alertesActives() ? 'on' : ''}" data-action="basculerAlertes" aria-pressed="${alertesActives()}">${ic('alert', 15, 2.4)} Alertes ${alertesActives() ? 'activées' : 'désactivées'}</button>`;
+  if (!S.alertes || !S.alertes.length) return `<div class="alertes-ligne">${bouton}</div>`;
+  return `<div class="alertes-ligne">${bouton}</div>
+    <div class="alertes-file" role="alert">
+      ${S.alertes.map(a => `<p class="al-${a.type}"><span class="al-h">${a.heure}</span> ${a.html}</p>`).join('')}
+      <button type="button" class="al-ok" data-action="alertesOk">OK, vu</button>
+    </div>`;
+}
+
 function signatureFile(passages) { return JSON.stringify(passages.map(p => [p.numero, p.id, p.statut, p.servi, p.paye, p.poste])); }
 async function actualiserFile() {
   try {
@@ -2512,6 +2581,7 @@ async function actualiserFile() {
       const cle = p => p.numero + '|' + p.id + '|' + p.statut;
       const connus = new Set(S.passages.map(cle));
       S.nouveaux = new Set(apres.filter(p => !connus.has(cle(p))).map(p => p.numero));
+      signalerEvenements(evenementsFile(S.passages, apres));
       S.passages = apres;
       render();
       setTimeout(() => { S.nouveaux = null; }, 100);
