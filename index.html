@@ -553,7 +553,7 @@ const TYPES_CAPSULES = ['Nespresso', 'Dolce Gusto', 'Senseo', 'Tassimo'];
 const STATUT_ATTENTE = 'En attente';
 const STATUT_PAYE = 'Payé';     // passé à la caisse, colis pas encore remis
 const STATUT_SERVI = 'Servi';   // colis remis
-const VERSION_APPLI = '21/12/2026 – alertes « À servir » (prioritaire, ordre modifié)';
+const VERSION_APPLI = '24/12/2026 – À servir : prioritaires en tête';
 const VERSION_SCRIPT_ATTENDUE = '2026-12-20e'; // doit être égale à VERSION_SCRIPT dans Code.gs
 // Onglet de la file mémorisé sur chaque téléphone (la caisse sur « Caisse », l'équipe des colis sur « À servir »)
 function lireOnglet() { try { const t = localStorage.getItem('fa_onglet'); return ['attente', 'aservir', 'servis'].includes(t) ? t : 'attente'; } catch (_) { return 'attente'; } }
@@ -1441,8 +1441,9 @@ function attribuerPoste(num, poste) {
 function viewFile() {
   if (S.reorg) return viewReorg();
   const attente = S.passages.filter(p => p.statut === STATUT_ATTENTE).sort(cmpQueue);
-  // À servir : dans l'ordre de passage à la caisse
-  const aServir = S.passages.filter(p => p.statut === STATUT_PAYE).sort((a, b) => (a.paye || '').localeCompare(b.paye || '') || cmpQueue(a, b));
+  // À servir : les prioritaires d'abord (P1, P2…), puis les autres dans l'ordre de passage à la caisse
+  const aServir = S.passages.filter(p => p.statut === STATUT_PAYE).sort((a, b) =>
+    (isP(b.numero) - isP(a.numero)) || (isP(a.numero) ? cmpQueue(a, b) : ((a.paye || '').localeCompare(b.paye || '') || cmpQueue(a, b))));
   const servis = S.passages.filter(p => p.statut === STATUT_SERVI).sort((a, b) => (b.servi || '').localeCompare(a.servi || ''));
   const nomDe = p => esc(`${p.nom} ${p.prenom}`.trim());
   const carte = (p, lbl, bouton, extra) => {

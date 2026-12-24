@@ -1,6 +1,6 @@
 /* Service worker : garde une copie de l'interface pour qu'elle s'ouvre vite, même avec un réseau faible.
    Les données (Google Sheets) ne sont jamais mises en cache : elles viennent toujours du serveur. */
-const CACHE = 'file-attente-v16';
+const CACHE = 'file-attente-v17';
 const FICHIERS = [
   './', './index.html', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'
