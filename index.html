@@ -577,7 +577,7 @@ const TYPES_CAPSULES = ['Nespresso', 'Dolce Gusto', 'Senseo', 'Tassimo'];
 const STATUT_ATTENTE = 'En attente';
 const STATUT_PAYE = 'Payé';     // passé à la caisse, colis pas encore remis
 const STATUT_SERVI = 'Servi';   // colis remis
-const VERSION_APPLI = '27/12/2026 – correctif pointage (17 colonnes)';
+const VERSION_APPLI = '27/12/2026 – sans feuille de préparation';
 const VERSION_SCRIPT_ATTENDUE = '2026-12-27c'; // doit être égale à VERSION_SCRIPT dans Code.gs
 // Onglet de la file mémorisé sur chaque téléphone (la caisse sur « Caisse », l'équipe des colis sur « À servir »)
 function lireOnglet() { try { const t = localStorage.getItem('fa_onglet'); return ['attente', 'aservir', 'servis'].includes(t) ? t : 'attente'; } catch (_) { return 'attente'; } }
@@ -1532,10 +1532,8 @@ function viewFile() {
   ${S.tab === 'attente' && attente.length >= 2 ? `<div class="fin-file" style="padding-bottom:6px"><button type="button" class="fin-btn" data-action="reorg">${ic('deplacer', 18)} Modifier l'ordre de la file</button></div>` : ''}
   <div class="list list-file ${densite(liste.length)}">${lignes}</div>
   ${S.passages.length ? `<div class="fin-file ${densite(liste.length) ? 'serre' : ''}">
-    <button type="button" class="fin-btn bleu" data-action="imprimerPreparation">${ic('imprimer', 18)} Imprimer la feuille de préparation</button>
     <button type="button" class="fin-btn bleu" data-action="afficheQR">${ic('imprimer', 18)} Affiche QR code : suivi de la file pour les bénéficiaires</button>
     <a class="fin-btn bleu" href="suivi.html" target="_blank" rel="noopener">${ic('users', 18)} Ouvrir la page de suivi (écran d'accueil)</a>
-    <button type="button" class="fin-btn bleu" data-action="preparation">${ic('colis', 18)} Feuille de préparation (PDF)</button>
     <button type="button" class="fin-btn" data-action="cloturer">${ic('doc', 18)} Clôturer · rapport PDF + Excel</button>
     ${S.dernierRapport ? `<button type="button" class="fin-btn" data-action="ouvrirRapport">${ic('doc', 18)} Voir le rapport du jour</button>` : ''}
     <button type="button" class="fin-btn danger" data-action="reinit">Réinitialiser la file</button>
@@ -1911,23 +1909,6 @@ function ouvrirRapport(url) {
   if (!w) toast('Le rapport est enregistré dans Google Drive, dossier « Rapports distribution ».');
 }
 
-/** Feuille de préparation des colis : PDF téléchargé sur le téléphone (il n'est pas gardé dans Drive). */
-async function feuillePreparation() {
-  if (S.busy) return;
-  S.busy = true;
-  await chaine;
-  toast('Création de la feuille de préparation… (quelques secondes)');
-  try {
-    const r = await api('feuillePreparation');
-    const octets = Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0));
-    const url = URL.createObjectURL(new Blob([octets], { type: 'application/pdf' }));
-    const a = document.createElement('a');
-    a.href = url; a.download = r.nom; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-    toast('Feuille de préparation téléchargée : ouvrez-la pour l\u2019imprimer ou la consulter');
-  } catch (e) { toast(msg(e)); }
-  finally { S.busy = false; }
-}
 
 /* ---------- Impression directe (imprimante A4) ---------- */
 // La feuille est affichée dans l'application (aperçu), puis imprimée avec la fonction
@@ -1990,27 +1971,7 @@ async function afficheQR() {
   } catch (e) { toast(msg(e)); }
 }
 
-async function ouvrirImpression() {
-  if (S.busy) return;
-  S.busy = true;
-  await chaine;
-  toast('Préparation de la feuille…');
-  try {
-    const r = await api('feuillePreparation', 'html');
-    // feuille dans une « bulle » (shadow DOM) : ses styles ne touchent pas l'application
-    const page = zoneImpression();
-    const hote = document.createElement('div');
-    page.replaceChildren(hote);
-    const ombre = hote.attachShadow({ mode: 'open' });
-    const style = (r.html.match(/<style>([\s\S]*?)<\/style>/) || [, ''])[1].replace(/(^|\})body\{/, '$1.feuille{');
-    const corps = (r.html.match(/<body>([\s\S]*)<\/body>/) || [, r.html])[1];
-    ombre.innerHTML = `<style>${style}</style><div class="feuille">${corps}</div>`;
-    document.body.classList.add('impression');
-    el('toast').hidden = true;
-  } catch (e) { toast(msg(e)); }
-  finally { S.busy = false; }
-}
-function imprimerMaintenant() { try { window.print(); } catch (_) { toast('Impression impossible sur cet appareil : utilisez « Feuille de préparation (PDF) »'); } }
+function imprimerMaintenant() { try { window.print(); } catch (_) { toast('Impression impossible sur cet appareil.'); } }
 function fermerImpression() { document.body.classList.remove('impression', 'affiche-qr'); const z = el('zone-impression'); if (z) z.remove(); }
 
 async function cloturer() {
@@ -2637,8 +2598,6 @@ $app.addEventListener('click', ev => {
     }
     case 'reinit': reinitFile(); break;
     case 'cloturer': cloturer(); break;
-    case 'preparation': feuillePreparation(); break;
-    case 'imprimerPreparation': ouvrirImpression(); break;
     case 'ouvrirRapport': if (S.dernierRapport) ouvrirRapport(S.dernierRapport.url); break;
     case 'rapide': pointerRapide(); break;
     case 'synchro': synchroniser(); break;
