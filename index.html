@@ -165,6 +165,8 @@ body.impression #app,body.impression nav{visibility:hidden}
 .imp-page>div{background:#fff;padding:14px;min-width:680px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
 @media print{
   @page{size:A4 landscape;margin:10mm}
+  @page affiche{size:A4 portrait;margin:12mm}
+  body.affiche-qr #zone-impression{page:affiche}
   html,body{height:auto!important;overflow:visible!important;background:#fff!important}
   body.impression #app,body.impression nav,body.impression #toast{display:none!important}
   body.impression #zone-impression{position:static;display:block;background:#fff}
@@ -534,6 +536,28 @@ body.lecture-seule [data-action=retirerColis]{display:none!important}
 .alertes-file .al-ok{align-self:stretch;min-height:44px;border:0;border-radius:10px;background:#F08C00;color:#fff;font-size:16px;font-weight:800}
 @keyframes al-clignote{50%{background:#FFE0B2}}
 @media (min-width: 760px){ body.vue-colis .alertes-file,body.vue-colis .alertes-ligne{max-width:736px;margin-left:auto;margin-right:auto} }
+.compteur-pointes .cp-remise{color:#B35900;font-weight:700}
+.pm{padding:0 16px 24px;display:flex;flex-direction:column;gap:10px}
+.pm-qui{margin:4px 0;font-size:17px;line-height:1.4}
+.pm-raccourcis{display:flex;gap:8px;flex-wrap:wrap}
+.pm-raccourcis .fin-btn{flex:1 1 140px}
+.pm-rien{border-color:#5B21B6!important;color:#5B21B6!important}
+.pm-resume{margin:4px 0;padding:10px 12px;border-radius:12px;background:var(--card);font-size:16px;line-height:1.5}
+.pm-resume .pm-dette{color:#5B21B6}.pm-err{color:#C62828;font-weight:700}
+.next .pm-ouvrir{background:#fff!important;color:#5B21B6!important;border:2px solid #fff!important;font-weight:800}
+.dette-card .link{min-height:36px;padding:2px 0}
+.dette-actions{justify-content:center}
+.dette-card{display:flex;flex-direction:column;gap:4px}
+.dette-actions{display:flex;flex-wrap:wrap;gap:4px 14px}
+.hist-dette{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.hist-dette li{display:grid;grid-template-columns:auto 1fr;gap:0 8px;border-top:1px solid #E0E0E0;padding-top:6px;font-size:14px}
+.hist-dette .hd-d{color:#777;font-variant-numeric:tabular-nums}.hist-dette .hd-m{font-weight:800}
+.hist-dette .hd-m.ajout{color:#5B21B6}.hist-dette .hd-m.remb{color:var(--green-d)}
+.hist-dette .hd-x{grid-column:1/-1;color:#555}
+body.affiche-qr .imp-page>div{min-width:0;max-width:820px;margin:0 auto}
+.suivi-public{margin:16px 16px 4px;display:flex;flex-direction:column;gap:8px}
+.suivi-public .k{margin:0;font-weight:700;color:var(--muted);font-size:14px}
+a.fin-btn{text-decoration:none;display:flex;align-items:center;justify-content:center;gap:6px}
 </style>
 </head>
 <body>
@@ -553,8 +577,8 @@ const TYPES_CAPSULES = ['Nespresso', 'Dolce Gusto', 'Senseo', 'Tassimo'];
 const STATUT_ATTENTE = 'En attente';
 const STATUT_PAYE = 'Payé';     // passé à la caisse, colis pas encore remis
 const STATUT_SERVI = 'Servi';   // colis remis
-const VERSION_APPLI = '24/12/2026 – À servir : prioritaires en tête';
-const VERSION_SCRIPT_ATTENDUE = '2026-12-20e'; // doit être égale à VERSION_SCRIPT dans Code.gs
+const VERSION_APPLI = '27/12/2026 – suivi public (QR code) avec temps estimé';
+const VERSION_SCRIPT_ATTENDUE = '2026-12-27b'; // doit être égale à VERSION_SCRIPT dans Code.gs
 // Onglet de la file mémorisé sur chaque téléphone (la caisse sur « Caisse », l'équipe des colis sur « À servir »)
 function lireOnglet() { try { const t = localStorage.getItem('fa_onglet'); return ['attente', 'aservir', 'servis'].includes(t) ? t : 'attente'; } catch (_) { return 'attente'; } }
 function memoriserOnglet(t) { try { localStorage.setItem('fa_onglet', t); } catch (_) {} }
@@ -566,7 +590,7 @@ const S = {
   loaded: false, benef: [], passages: [], today: '',
   view: 'pointage', query: '', queryB: '', filtreB: 'tous', ficheId: null, retour: 'pointage', tab: lireOnglet(), nbPostes: lireNbPostes(), edit: null,
   busy: false, sync: 'ok', confirmation: null, insertion: null, reorg: null, derniereSynchro: '', prixNouveau: 5, code: '', loginErr: '', procurations: [], procuration: null, queryP: '',
-  gestion: null, historique: null, queryH: '', versionScript: null, doublons: null
+  gestion: null, historique: null, queryH: '', versionScript: null, doublons: null, remiseA: '', paiement: null, histDette: null
 };
 const $app = document.getElementById('app');
 const el = id => document.getElementById(id);
@@ -911,6 +935,7 @@ function appliquer(etat) {
   S.today = etat.aujourdhui || S.today;
   if (etat.gestion !== undefined) S.gestion = etat.gestion;
   S.versionScript = etat.script || '';
+  if (etat.remiseA !== undefined) S.remiseA = etat.remiseA || '';
   S.passages = fusionnerEnCours(separerPassages(etat.passages || []));
   render();
 }
@@ -965,11 +990,12 @@ function render() {
   document.body.classList.toggle('lecture-seule', !jeGere());
   document.body.classList.toggle('vue-colis', S.view === 'file' && S.tab === 'aservir' && !S.reorg);
   if (!jeGere() && (S.view === 'inserer' || S.reorg)) { S.reorg = null; if (S.view === 'inserer') { S.insertion = null; S.view = 'file'; } }
-  const vues = { pointage: viewPointage, fiche: viewFiche, file: viewFile, benef: viewBenef, form: viewForm, import: viewImport, inserer: viewInserer, procuration: viewProcuration, historique: viewHistorique, doublons: viewDoublons };
+  const vues = { pointage: viewPointage, fiche: viewFiche, file: viewFile, benef: viewBenef, form: viewForm, import: viewImport, inserer: viewInserer, procuration: viewProcuration, historique: viewHistorique, doublons: viewDoublons, paiement: viewPaiement };
   const actif = document.activeElement;
   const garde = actif && actif.id && actif.tagName === 'INPUT' && $app.contains(actif)
     ? { id: actif.id, debut: actif.selectionStart, fin: actif.selectionEnd } : null;
   $app.innerHTML = (vues[S.view] || viewPointage)();
+  if (S.view === 'paiement') majResumePaiement();
   if (garde) {
     const champ = el(garde.id);
     if (champ) { champ.focus(); try { champ.setSelectionRange(garde.debut, garde.fin); } catch (_) {} }
@@ -1071,7 +1097,7 @@ function lignePointes() {
   const c = comptePointes();
   const det = [c.prio ? `${c.prio} prioritaire${c.prio > 1 ? 's' : ''}` : '', c.absents ? `${c.absents} colis d'absent${c.absents > 1 ? 's' : ''}` : '',
     c.hors ? `${c.hors} hors liste` : ''].filter(Boolean).join(' · ');
-  return `<div class="compteur-pointes" role="status">${ic('users', 18, 2.4)} <b>${c.total}</b> pointé${c.total > 1 ? 's' : ''} aujourd'hui<span class="cp-sur"> sur ${S.benef.length} inscrits</span>${det ? `<span class="cp-det">${det}</span>` : ''}</div>`;
+  return `<div class="compteur-pointes" role="status">${ic('users', 18, 2.4)} <b>${c.total}</b> pointé${c.total > 1 ? 's' : ''} aujourd'hui<span class="cp-sur"> sur ${S.benef.length} inscrits</span>${det ? `<span class="cp-det">${det}</span>` : ''}${S.remiseA ? `<span class="cp-det cp-remise">${ic('clock', 13, 2.4)} Distribution clôturée : compteurs remis à zéro à ${esc(S.remiseA.replace(':', ' h '))}</span>` : ''}</div>`;
 }
 function viewPointage() {
   return `${header('Pointage')}
@@ -1123,6 +1149,7 @@ function viewFiche() {
     foot = (colis.length ? `<div class="colis-bloc"><span class="k">Récupère aussi pour des absents</span>${listeColis}<span class="sub">Chaque colis a son numéro : il passe séparément à la caisse et au colis.</span></div>` : '') +
       (!estHorsListe(p) ? `<button type="button" class="big" style="background:#fff;color:var(--green-d);border:2px solid var(--green)" data-action="ouvrirProcuration" data-id="${esc(b.id)}">${ic('plus', 20, 2.4)} Récupère aussi le colis de…</button>` : '') +
       `<div class="preview ${isP(p.numero) ? 'prio' : ''}"><span>Numéro attribué</span><b>${esc(p.numero)}</b></div>` +
+      (p.statut === STATUT_ATTENTE && !estHorsListe(p) ? `<button type="button" class="big" style="background:#fff;color:#5B21B6;border:2px solid #5B21B6" data-action="paiement" data-num="${esc(p.numero)}">${ic('alert', 20, 2.4)} Paiement : paie une partie, ne peut pas payer, dette…</button>` : '') +
       (p.statut === STATUT_ATTENTE ? `<button type="button" class="big danger" data-action="annuler" data-num="${esc(p.numero)}">Annuler le pointage</button>`
         : p.statut === STATUT_PAYE ? `<button type="button" class="big danger" data-action="remettre" data-num="${esc(p.numero)}">Annuler le paiement</button>`
         : `<button type="button" class="big danger" data-action="remettre" data-num="${esc(p.numero)}">Colis pas remis finalement</button>`);
@@ -1155,7 +1182,7 @@ function viewFiche() {
           : '<span class="sub">Non renseigné · toucher pour renseigner</span>'}</span>
       <span class="modif">Modifier</span>
     </button>
-    <div class="card"><span class="k">Dette</span><span class="v" style="${aDette(b) ? 'color:#5B21B6' : ''}">${aDette(b) ? euro(b.dette) : 'Aucune'}</span></div>
+    ${blocDette(b)}
     <div class="card">
       <span class="tl"><span class="k">Validité de l'aide</span>${conseil ? `<span class="sub ${etat === 'expire' ? 'expc' : 'soonc'}" style="font-weight:700">${conseil}</span>` : ''}</span>
       ${validite}
@@ -1476,7 +1503,8 @@ function viewFile() {
   } else {
     const next = attente[0];
     nextHtml = next
-      ? carte(next, 'Prochain à la caisse', `<button type="button" data-action="paye" data-num="${esc(next.numero)}">${ic('check', 20, 2.6)} Payé</button>`,
+      ? carte(next, 'Prochain à la caisse', `<button type="button" data-action="paye" data-num="${esc(next.numero)}">${ic('check', 20, 2.6)} Payé</button>` +
+          (benefOf(next.id) ? `<button type="button" class="next-colis pm-ouvrir" data-action="paiement" data-num="${esc(next.numero)}">${ic('alert', 16, 2.6)} ${aDette(benefOf(next.id)) ? 'Paie une partie · ne peut pas payer · rembourse' : 'Paie une partie · ne peut pas payer'}</button>` : ''),
           benefOf(next.id) && !next.recuperePar ? `<button type="button" class="next-colis" data-action="ouvrirProcuration" data-id="${esc(next.id)}">${ic('plus', 16, 2.6)} Récupère aussi le colis d'un absent</button>` : '')
       : `<section class="next vide" aria-label="Prochain à la caisse"><span class="lbl">Prochain à la caisse</span><span class="n">Personne en attente</span></section>`;
     liste = attente.slice(1);
@@ -1505,6 +1533,8 @@ function viewFile() {
   <div class="list list-file ${densite(liste.length)}">${lignes}</div>
   ${S.passages.length ? `<div class="fin-file ${densite(liste.length) ? 'serre' : ''}">
     <button type="button" class="fin-btn bleu" data-action="imprimerPreparation">${ic('imprimer', 18)} Imprimer la feuille de préparation</button>
+    <button type="button" class="fin-btn bleu" data-action="afficheQR">${ic('imprimer', 18)} Affiche QR code : suivi de la file pour les bénéficiaires</button>
+    <a class="fin-btn bleu" href="suivi.html" target="_blank" rel="noopener">${ic('users', 18)} Ouvrir la page de suivi (écran d'accueil)</a>
     <button type="button" class="fin-btn bleu" data-action="preparation">${ic('colis', 18)} Feuille de préparation (PDF)</button>
     <button type="button" class="fin-btn" data-action="cloturer">${ic('doc', 18)} Clôturer · rapport PDF + Excel</button>
     ${S.dernierRapport ? `<button type="button" class="fin-btn" data-action="ouvrirRapport">${ic('doc', 18)} Voir le rapport du jour</button>` : ''}
@@ -1732,10 +1762,111 @@ function viewBenef() {
   <p class="count">${S.benef.length} bénéficiaire(s) · dont ${nbPrio} prioritaire(s)${nbExp ? ` · ${nbExp} aide(s) expirée(s)` : ''}
     · <button type="button" class="link" data-action="doublons">${ic('users', 15, 2.4)} Doublons possibles</button></p>
   <div class="list" id="listb">${listeGestionHtml()}</div>
+  <div class="suivi-public">
+    <p class="k">Suivi de la file pour les bénéficiaires (numéros seulement, sans nom)</p>
+    <button type="button" class="fin-btn bleu" data-action="afficheQR">${ic('imprimer', 18)} Affiche avec QR code à imprimer</button>
+    <a class="fin-btn bleu" href="suivi.html" target="_blank" rel="noopener">${ic('users', 18)} Ouvrir la page de suivi</a>
+  </div>
   <p class="more">Version de l'application : ${VERSION_APPLI}<br>Adresse du script : …${esc(API_URL.replace(/\/exec$/, '').slice(-8))}/exec<br>Version du script Google : ${esc(S.versionScript || 'ancienne (pas à jour)')}${S.versionScript === VERSION_SCRIPT_ATTENDUE ? ' ✓' : ` – attendue : ${VERSION_SCRIPT_ATTENDUE}`}</p>
   <button type="button" class="link" style="margin:0 20px 12px" data-action="deconnexion">Se déconnecter de ce téléphone</button>
   ${S.benef.length ? `<button type="button" class="link danger-link" style="margin:0 20px 12px" data-action="vider">Supprimer toute la liste</button>` : ''}
   ${nav()}`;
+}
+
+/* ---------- Paiement avec dette (caisse) · remboursement et historique (fiche) ---------- */
+function ouvrirPaiement(num) {
+  const p = S.passages.find(x => x.numero === String(num));
+  if (!p || p.statut !== STATUT_ATTENTE) { toast('Ce numéro est déjà passé à la caisse.'); return; }
+  if (estHorsListe(p)) { toast("Une personne hors liste ne peut pas avoir de dette : encaissez le montant, ou inscrivez-la d'abord."); return; }
+  S.paiement = { numero: p.numero, retour: S.view };
+  S.view = 'paiement'; render(); scrollTop();
+}
+function chiffresPaiement() {
+  const p = S.passages.find(x => S.paiement && x.numero === S.paiement.numero);
+  const b = p && benefOf(p.id);
+  const prix = p && typeof p.montant === 'number' ? p.montant : 0;
+  const dette = b && b.dette > 0 ? b.dette : 0;
+  const lire = id => { const v = el(id) ? el(id).value.trim() : ''; return v === '' ? 0 : parseMontant(v); };
+  const recu = el('pm-recu') ? (el('pm-recu').value.trim() === '' ? prix : lire('pm-recu')) : prix;
+  const remb = lire('pm-remb');
+  return { p, b, prix, dette, recu, remb, ajout: Math.round((prix - recu) * 100) / 100, apres: Math.round((dette - remb + prix - recu) * 100) / 100 };
+}
+function majResumePaiement() {
+  const c = chiffresPaiement(), z = el('pm-resume');
+  if (!z) return;
+  if (S.paiement) { S.paiement.recuTxt = el('pm-recu') ? el('pm-recu').value : undefined; S.paiement.rembTxt = el('pm-remb') ? el('pm-remb').value : undefined; }
+  const ok = !isNaN(c.recu) && !isNaN(c.remb) && c.recu >= 0 && c.recu <= c.prix && c.remb >= 0 && c.remb <= c.dette;
+  z.innerHTML = ok
+    ? `Encaissé maintenant : <b>${euro(c.recu + c.remb)}</b><br>${c.ajout > 0 ? `Ajouté à la dette : <b>${euro(c.ajout)}</b><br>` : ''}Dette après : <b class="${c.apres > 0 ? 'pm-dette' : ''}">${euro(c.apres)}</b>`
+    : `<span class="pm-err">Montants invalides : colis entre 0 et ${euro(c.prix)}${c.dette ? `, remboursement entre 0 et ${euro(c.dette)}` : ''}.</span>`;
+  const btn = el('pm-valider'); if (btn) btn.disabled = !ok;
+}
+function viewPaiement() {
+  const c = chiffresPaiement();
+  if (!c.p) { S.view = 'file'; return viewFile(); }
+  const fx = v => String(v.toFixed(2)).replace('.', ',');
+  return `<header class="top">
+    <button type="button" class="iconbtn" data-action="go" data-view="${esc(S.paiement.retour === 'fiche' ? 'fiche' : 'file')}" aria-label="Retour">${ic('back', 26)}</button>
+    <h1 class="h2">Paiement · n° ${esc(c.p.numero)}</h1>
+  </header>
+  <div class="pm">
+    <p class="pm-qui"><b>${esc(`${c.p.nom} ${c.p.prenom}`.trim())}</b> · colis ${euro(c.prix)}${c.dette ? ` · <span class="tag dette">${ic('alert', 13, 2.4)} Dette ${euro(c.dette)}</span>` : ''}</p>
+    <div class="field"><label for="pm-recu">Reçu pour le colis</label>
+      <input id="pm-recu" inputmode="decimal" value="${esc(S.paiement.recuTxt !== undefined ? S.paiement.recuTxt : fx(c.prix))}" autocomplete="off"></div>
+    <div class="pm-raccourcis">
+      <button type="button" class="fin-btn" data-action="pmTout">Paie tout (${euro(c.prix)})</button>
+      <button type="button" class="fin-btn pm-rien" data-action="pmRien">Ne peut pas payer</button>
+    </div>
+    ${c.dette ? `<div class="field"><label for="pm-remb">Rembourse sur sa dette</label>
+      <input id="pm-remb" inputmode="decimal" value="${esc(S.paiement.rembTxt !== undefined ? S.paiement.rembTxt : '0,00')}" autocomplete="off"></div>
+    <div class="pm-raccourcis"><button type="button" class="fin-btn" data-action="pmRembTout">Rembourse toute la dette (${euro(c.dette)})</button></div>` : ''}
+    <p class="pm-resume" id="pm-resume" role="status"></p>
+    <button type="button" class="big" id="pm-valider" data-action="pmValider">${ic('check', 20, 2.6)} Valider le paiement</button>
+    <p class="sub">Le colis passe dans « À servir ». La dette est notée sur sa fiche et dans l'onglet « Dettes » du Google Sheets.</p>
+  </div>`;
+}
+async function validerPaiement() {
+  const c = chiffresPaiement();
+  if (S.busy || !c.p) return;
+  S.busy = true;
+  try {
+    const r = await api('payerAvecDette', c.p.numero, c.recu, c.remb);
+    appliquer(r.etat);
+    S.view = S.paiement.retour === 'fiche' ? 'fiche' : 'file'; S.paiement = null; render();
+    const num = c.p.numero;
+    toast(`N° ${num} : ${euro(r.encaisse)} pour le colis${r.rembourse ? ` + ${euro(r.rembourse)} de remboursement` : ''}${r.ajout ? ` · ${euro(r.ajout)} ajouté à la dette` : ''} · dette totale ${euro(r.dette)}`, { label: 'Annuler', fn: () => changerStatut('remettreEnAttente', num) });
+  } catch (e) { toast(msg(e)); }
+  finally { S.busy = false; }
+}
+async function rembourserDepuisFiche(id) {
+  const b = benefOf(id);
+  if (!b || !aDette(b) || S.busy) return;
+  const v = prompt(`Remboursement de ${fullName(b)}\nDette actuelle : ${euro(b.dette)}\n\nMontant remboursé :`, String(b.dette.toFixed(2)).replace('.', ','));
+  if (v === null) return;
+  const m = parseMontant(v);
+  if (isNaN(m) || m <= 0 || m > b.dette + 1e-9) { toast(`Montant invalide (entre 0 et ${euro(b.dette)}).`); return; }
+  S.busy = true;
+  try { const r = await api('rembourserDette', id, m); appliquer(r.etat); S.histDette = null; toast(`Remboursement de ${euro(m)} noté · reste ${euro(r.dette)}`); }
+  catch (e) { toast(msg(e)); }
+  finally { S.busy = false; }
+}
+async function chargerHistDette(id) {
+  S.histDette = { id, lignes: null }; render();
+  try { const l = await api('historiqueDette', id); if (S.histDette && S.histDette.id === id) { S.histDette.lignes = l; render(); } }
+  catch (e) { S.histDette = null; toast(msg(e)); render(); }
+}
+function blocDette(b) {
+  const h = S.histDette && S.histDette.id === b.id ? S.histDette : null;
+  const liste = !h ? '' : h.lignes === null ? '<p class="sub">Chargement…</p>'
+    : !h.lignes.length ? '<p class="sub">Aucun mouvement de dette enregistré.</p>'
+    : `<ul class="hist-dette">${h.lignes.map(l => `<li><span class="hd-d">${esc(l.date)} ${esc(l.heure)}</span>
+        <span class="hd-m ${l.mouvement === 'Remboursement' ? 'remb' : 'ajout'}">${l.mouvement === 'Remboursement' ? '−' : '+'} ${euro(Math.abs(l.montant || 0))}${(l.montant || 0) < 0 ? ' (annulation)' : ''}</span>
+        <span class="hd-x">${esc(l.mouvement)}${l.detail ? ' · ' + esc(l.detail) : ''} · reste ${euro(l.apres || 0)}${l.tel ? ' · ' + esc(l.tel) : ''}</span></li>`).join('')}</ul>`;
+  return `<div class="card dette-card"><span class="k">Dette</span><span class="v" style="${aDette(b) ? 'color:#5B21B6' : ''}">${aDette(b) ? euro(b.dette) : 'Aucune'}</span>
+    <div class="dette-actions">
+      ${aDette(b) ? `<button type="button" class="link" data-action="rembourserFiche" data-id="${esc(b.id)}">${ic('check', 15, 2.4)} Enregistrer un remboursement</button>` : ''}
+      <button type="button" class="link" data-action="histDette" data-id="${esc(b.id)}">${ic('clock', 15, 2.4)} ${h ? 'Actualiser' : 'Historique des dettes'}</button>
+    </div>${liste}</div>`;
 }
 
 /* ---------- Doublons possibles (liste seulement, rien n'est modifié) ---------- */
@@ -1801,6 +1932,64 @@ async function feuillePreparation() {
 /* ---------- Impression directe (imprimante A4) ---------- */
 // La feuille est affichée dans l'application (aperçu), puis imprimée avec la fonction
 // d'impression du téléphone ou de l'ordinateur (Android : imprimante Wi-Fi / « Enregistrer en PDF »).
+/* ---------- Suivi public de la file : affiche avec QR code (page suivi.html, numéros seulement) ---------- */
+function urlSuivi() { return new URL('suivi.html', location.href).href.split('#')[0]; }
+function chargerQrLib() {
+  if (window.qrcode) return Promise.resolve();
+  return new Promise((ok, ko) => {
+    const s = document.createElement('script');
+    s.src = 'qrcode.js'; s.onload = () => ok(); s.onerror = () => ko(new Error('Fichier qrcode.js introuvable : ajoutez-le sur GitHub à côté de index.html.'));
+    document.head.appendChild(s);
+  });
+}
+function zoneImpression() {
+  let zone = el('zone-impression');
+  if (!zone) {
+    zone = document.createElement('div');
+    zone.id = 'zone-impression';
+    zone.innerHTML = `<div class="imp-barre">
+        <button type="button" class="imp-fermer" data-action="fermerImpression">${ic('close', 22)} Fermer</button>
+        <button type="button" class="imp-go" data-action="imprimer">${ic('imprimer', 20)} Imprimer</button>
+      </div><div class="imp-page"></div>`;
+    zone.addEventListener('click', ev => {
+      const b = ev.target.closest('[data-action]');
+      if (!b) return;
+      if (b.dataset.action === 'imprimer') imprimerMaintenant();
+      if (b.dataset.action === 'fermerImpression') fermerImpression();
+    });
+    document.body.appendChild(zone);
+  }
+  return zone.querySelector('.imp-page');
+}
+async function afficheQR() {
+  try {
+    await chargerQrLib();
+    const url = urlSuivi();
+    const qr = window.qrcode(0, 'M'); qr.addData(url); qr.make();
+    const svg = qr.createSvgTag({ cellSize: 10, margin: 2, scalable: true, alt: 'QR code vers la page de suivi de la file' });
+    const page = zoneImpression();
+    const hote = document.createElement('div');
+    page.replaceChildren(hote);
+    hote.attachShadow({ mode: 'open' }).innerHTML = `<style>
+      .affiche{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#1C2A26;text-align:center;max-width:180mm;margin:0 auto;padding:6mm 0}
+      h1{font-size:30pt;margin:0 0 4mm;line-height:1.15} .sous{font-size:15pt;color:#55615C;margin:0 0 8mm}
+      .qr{width:min(120mm,100%);aspect-ratio:1/1;margin:0 auto;border:3mm solid #1F6F54;border-radius:6mm;padding:3mm;background:#fff;box-sizing:border-box}
+      .qr svg{width:100%;height:100%;display:block}
+      ol{text-align:left;font-size:16pt;line-height:1.5;margin:8mm auto 6mm;max-width:150mm;padding-left:10mm}
+      .url{font-size:11pt;color:#55615C;word-break:break-all;margin:0 0 3mm} .note{font-size:12pt;color:#55615C;margin:0}
+    </style><div class="affiche">
+      <h1>Suivez la file d'attente<br>sur votre téléphone</h1>
+      <p class="sous">Scannez ce code avec l'appareil photo</p>
+      <div class="qr">${svg}</div>
+      <ol><li>Scannez le code ci-dessus.</li><li>Tapez <b>votre numéro</b>, celui donné à l'accueil.</li><li>La page vous indique combien de personnes passent avant vous, et quand c'est votre tour.</li></ol>
+      <p class="url">${esc(url)}</p>
+      <p class="note">Seuls les numéros sont affichés, jamais les noms.</p>
+    </div>`;
+    document.body.classList.add('impression', 'affiche-qr');
+    el('toast').hidden = true;
+  } catch (e) { toast(msg(e)); }
+}
+
 async function ouvrirImpression() {
   if (S.busy) return;
   S.busy = true;
@@ -1808,24 +1997,8 @@ async function ouvrirImpression() {
   toast('Préparation de la feuille…');
   try {
     const r = await api('feuillePreparation', 'html');
-    let zone = el('zone-impression');
-    if (!zone) {
-      zone = document.createElement('div');
-      zone.id = 'zone-impression';
-      zone.innerHTML = `<div class="imp-barre">
-          <button type="button" class="imp-fermer" data-action="fermerImpression">${ic('close', 22)} Fermer</button>
-          <button type="button" class="imp-go" data-action="imprimer">${ic('imprimer', 20)} Imprimer</button>
-        </div><div class="imp-page"></div>`;
-      zone.addEventListener('click', ev => {
-        const b = ev.target.closest('[data-action]');
-        if (!b) return;
-        if (b.dataset.action === 'imprimer') imprimerMaintenant();
-        if (b.dataset.action === 'fermerImpression') fermerImpression();
-      });
-      document.body.appendChild(zone);
-    }
     // feuille dans une « bulle » (shadow DOM) : ses styles ne touchent pas l'application
-    const page = zone.querySelector('.imp-page');
+    const page = zoneImpression();
     const hote = document.createElement('div');
     page.replaceChildren(hote);
     const ombre = hote.attachShadow({ mode: 'open' });
@@ -1838,7 +2011,7 @@ async function ouvrirImpression() {
   finally { S.busy = false; }
 }
 function imprimerMaintenant() { try { window.print(); } catch (_) { toast('Impression impossible sur cet appareil : utilisez « Feuille de préparation (PDF) »'); } }
-function fermerImpression() { document.body.classList.remove('impression'); const z = el('zone-impression'); if (z) z.remove(); }
+function fermerImpression() { document.body.classList.remove('impression', 'affiche-qr'); const z = el('zone-impression'); if (z) z.remove(); }
 
 async function cloturer() {
   if (S.busy) return;
@@ -1850,7 +2023,7 @@ async function cloturer() {
   const attente = S.passages.filter(p => p.statut === STATUT_ATTENTE).length;
   const avert = (attente ? `\n\nAttention : ${attente} personne(s) pas encore passée(s) à la caisse.` : '') +
     (payes ? `\n\nAttention : ${payes} personne(s) ont payé mais n'ont pas reçu leur colis.` : '');
-  if (!confirm(`Clôturer la distribution et créer le rapport (PDF + Excel) ?\n\n${servis} colis remis${procu ? ` (dont ${procu} récupéré(s) pour des absents)` : ''}.${avert}\n\nLa file d'attente n'est pas modifiée.`)) return;
+  if (!confirm(`Clôturer la distribution et créer le rapport (PDF + Excel) ?\n\n${servis} colis remis${procu ? ` (dont ${procu} récupéré(s) pour des absents)` : ''}.${avert}\n\nDans 2 heures, les compteurs et les numéros seront remis à zéro (les données restent dans le Google Sheets et le rapport).`)) return;
   S.busy = true;
   toast('Création du rapport PDF + Excel… (quelques secondes)');
   try {
@@ -1859,7 +2032,8 @@ async function cloturer() {
     const mail = r.emailErreur ? ` · e-mail NON envoyé : ${r.emailErreur}`
       : r.emailDestinataires ? ` · envoyé par e-mail (${r.emailDestinataires} destinataire${r.emailDestinataires > 1 ? 's' : ''})` : '';
     const xl = r.excelErreur ? ` · Excel NON créé : ${r.excelErreur}` : r.excelUrl ? ' · PDF + Excel' : '';
-    toast(`Rapport créé : ${r.servis} colis remis, encaissé ${euro(r.totalColis)}${xl}${mail}`, { label: 'Ouvrir', fn: () => ouvrirRapport(r.url) });
+    if (r.remiseA) S.remiseA = r.remiseA;
+    toast(`Rapport créé : ${r.servis} colis remis, encaissé ${euro(r.totalColis)}${xl}${mail}${r.remiseA ? ` · compteurs remis à zéro à ${r.remiseA.replace(':', ' h ')}` : ''}`, { label: 'Ouvrir', fn: () => ouvrirRapport(r.url) });
   } catch (e) { toast(msg(e)); }
   finally { S.busy = false; }
 }
@@ -2398,6 +2572,14 @@ $app.addEventListener('click', ev => {
     case 'historique': ouvrirHistorique(); break;
     case 'doublons': ouvrirDoublons(); break;
     case 'basculerAlertes': basculerAlertes(); break;
+    case 'paiement': ouvrirPaiement(d.num); break;
+    case 'afficheQR': afficheQR(); break;
+    case 'pmTout': { const c = chiffresPaiement(); el('pm-recu').value = c.prix.toFixed(2).replace('.', ','); majResumePaiement(); break; }
+    case 'pmRien': el('pm-recu').value = '0,00'; majResumePaiement(); break;
+    case 'pmRembTout': { const c = chiffresPaiement(); el('pm-remb').value = c.dette.toFixed(2).replace('.', ','); majResumePaiement(); break; }
+    case 'pmValider': validerPaiement(); break;
+    case 'rembourserFiche': rembourserDepuisFiche(d.id); break;
+    case 'histDette': chargerHistDette(d.id); break;
     case 'alertesOk': S.alertes = []; render(); break;
     case 'go':
       if (d.view === 'nouveau') openForm(null);
@@ -2477,6 +2659,7 @@ $app.addEventListener('input', ev => {
   if (ev.target.id === 'q') { S.query = ev.target.value; el('list').innerHTML = listHtml(); }
   if (ev.target.classList && ev.target.classList.contains('f-cafe')) { const blc = el('f-capsules-bloc'); if (blc) blc.hidden = ev.target.value !== 'Capsules'; }
   if (ev.target.id === 'qh') { S.queryH = ev.target.value; render(); }
+  if (ev.target.id === 'pm-recu' || ev.target.id === 'pm-remb') majResumePaiement();
   if (ev.target.id === 'qp') { S.queryP = ev.target.value; el('listp').innerHTML = listeProcurationHtml(); }
   if (ev.target.id === 'qb') { S.queryB = ev.target.value; el('listb').innerHTML = listeGestionHtml(); }
   if (ev.target.id === 'imp-text') { S.imp.texte = ev.target.value; S.imp.nomFichier = ''; }
@@ -2571,7 +2754,8 @@ async function actualiserFile() {
     const gAvant = JSON.stringify(S.gestion);
     if (etat.gestion !== undefined) S.gestion = etat.gestion;
     const vAvant = S.versionScript; S.versionScript = etat.script || '';
-    if (JSON.stringify(S.gestion) !== gAvant || vAvant !== S.versionScript) render(); // un autre téléphone a pris ou libéré la gestion
+    const rAvant = S.remiseA; if (etat.remiseA !== undefined) S.remiseA = etat.remiseA || '';
+    if (JSON.stringify(S.gestion) !== gAvant || vAvant !== S.versionScript || rAvant !== S.remiseA) render(); // un autre téléphone a pris ou libéré la gestion
     const avant = signatureFile(S.passages) + signatureFile(S.procurations);
     const ancProc = S.procurations;
     const apres = fusionnerEnCours(separerPassages(etat.passages || []));
@@ -2591,7 +2775,7 @@ async function actualiserFile() {
 }
 setInterval(() => {
   if (!S.loaded || S.view === 'login' || S.busy || pending || envoisEnAttente || document.hidden) return;
-  if (S.view === 'form' || S.view === 'import' || S.reorg) return;
+  if (S.view === 'form' || S.view === 'import' || S.view === 'paiement' || S.reorg) return;
   const maintenant = Date.now();
   const rythme = S.view === 'file' ? 5000 : S.view === 'pointage' ? 10000 : 60000;
   if (maintenant - derniereActu < rythme) return;
