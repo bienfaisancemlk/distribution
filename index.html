@@ -558,6 +558,8 @@ body.affiche-qr .imp-page>div{min-width:0;max-width:820px;margin:0 auto}
 .suivi-public{margin:16px 16px 4px;display:flex;flex-direction:column;gap:8px}
 .suivi-public .k{margin:0;font-weight:700;color:var(--muted);font-size:14px}
 a.fin-btn{text-decoration:none;display:flex;align-items:center;justify-content:center;gap:6px}
+.attente-longue{color:#B35900;font-weight:800}
+.attente-hab{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -577,8 +579,8 @@ const TYPES_CAPSULES = ['Nespresso', 'Dolce Gusto', 'Senseo', 'Tassimo'];
 const STATUT_ATTENTE = 'En attente';
 const STATUT_PAYE = 'Payé';     // passé à la caisse, colis pas encore remis
 const STATUT_SERVI = 'Servi';   // colis remis
-const VERSION_APPLI = '27/12/2026 – annuler sa propre action pendant 10 min';
-const VERSION_SCRIPT_ATTENDUE = '2026-12-27c'; // doit être égale à VERSION_SCRIPT dans Code.gs
+const VERSION_APPLI = '27/12/2026 – temps de préparation des colis';
+const VERSION_SCRIPT_ATTENDUE = '2026-12-27d'; // doit être égale à VERSION_SCRIPT dans Code.gs
 // Onglet de la file mémorisé sur chaque téléphone (la caisse sur « Caisse », l'équipe des colis sur « À servir »)
 function lireOnglet() { try { const t = localStorage.getItem('fa_onglet'); return ['attente', 'aservir', 'servis'].includes(t) ? t : 'attente'; } catch (_) { return 'attente'; } }
 function memoriserOnglet(t) { try { localStorage.setItem('fa_onglet', t); } catch (_) {} }
@@ -1466,7 +1468,7 @@ function vuePostes(aServir) {
     return `<div class="prep-ligne ${S.nbPostes ? '' : 'directe'} ${S.nouveaux && S.nouveaux.has(p.numero) ? 'nouveau' : ''}">
       <div class="pl-haut"><span class="qnum ${isP(p.numero) ? 'prio' : ''}">${esc(p.numero)}</span>
         <div class="pl-txt"><span class="name">${nomDe(p)}</span>
-          <span class="sub">payé à ${heure(p.paye)}${estHorsListe(p) ? ' · hors liste' : ''}</span>
+          <span class="sub">payé à ${heure(p.paye)}${attenteColisHtml(p)}${estHorsListe(p) ? ' · hors liste' : ''}</span>
           ${S.nbPostes ? resumeColis(b) : ''}
           ${colisHtml(p)}</div></div>
       ${S.nbPostes ? boutonsPostes(p)
@@ -2744,6 +2746,20 @@ function bandeauAlertes() {
     </div>`;
 }
 
+/* Temps d'attente du colis (onglet À servir) : depuis le paiement ; en orange au-delà du double du temps habituel. */
+function minutesHHMM(h) { const m = String(h || '').match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; }
+function preparationHabituelle() {
+  const d = S.passages.filter(p => p.paye && p.servi).map(p => minutesHHMM(p.servi) - minutesHHMM(p.paye)).filter(x => x >= 0 && x < 120).slice(-10).sort((a, b) => a - b);
+  return d.length >= 2 ? Math.max(1, d[Math.floor(d.length / 2)]) : null;
+}
+function attenteColisHtml(p) {
+  const debut = minutesHHMM(p.paye);
+  if (debut === null) return '';
+  const now = new Date(), m = Math.max(0, now.getHours() * 60 + now.getMinutes() - debut);
+  const hab = preparationHabituelle();
+  const long = m >= Math.max(10, hab ? hab * 2 : 15);
+  return ` · <span class="${long ? 'attente-longue' : ''}">attend son colis depuis ${m < 1 ? "moins d'1 min" : m + ' min'}</span>${hab ? ` <span class="attente-hab">(habituel : ${hab} min)</span>` : ''}`;
+}
 function signatureFile(passages) { return JSON.stringify(passages.map(p => [p.numero, p.id, p.statut, p.servi, p.paye, p.poste])); }
 async function actualiserFile() {
   try {
@@ -2770,6 +2786,11 @@ async function actualiserFile() {
     }
   } catch (_) { /* réseau : on réessaiera au prochain tour */ }
 }
+// onglet À servir : les temps d'attente des colis avancent chaque minute
+setInterval(() => {
+  const a = document.activeElement;
+  if (S.loaded && S.view === 'file' && S.tab === 'aservir' && !(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) render();
+}, 60000);
 setInterval(() => {
   if (!S.loaded || S.view === 'login' || S.busy || pending || envoisEnAttente || document.hidden) return;
   if (S.view === 'form' || S.view === 'import' || S.view === 'paiement' || S.reorg) return;

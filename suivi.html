@@ -112,11 +112,18 @@ function etatDe(n) {
   if (i === 0) return { cls: 'tour', txt: "C'est votre tour : allez à la caisse !" };
   if (i > 0) {
     const t = attenteAvant(i);
+    const colis = data.preparation ? ', puis ' + duree(data.preparation) + ' pour la préparation du colis' : '';
     return { cls: i <= 2 ? 'bientot' : 'attente', txt: (i <= 2 ? 'Bientôt votre tour : ' : '') + i + ' personne' + (i > 1 ? 's' : '') + ' avant vous à la caisse.',
-             temps: t ? 'Attente estimée : ' + t : 'Estimation du temps disponible après quelques passages.' };
+             temps: t ? 'Caisse : ' + t + colis + '.' : 'Estimation du temps disponible après quelques passages.' };
   }
-  if (data.aServir.indexOf(n) !== -1) return { cls: 'prep', txt: 'Vous avez payé : votre colis est en préparation.',
-             temps: data.preparation ? 'Préparation habituelle : environ ' + data.preparation + ' min' : '' };
+  const k = data.aServir.indexOf(n);
+  if (k !== -1) {
+    const reste = data.colisDans ? data.colisDans[n] : undefined;
+    const avant = k ? k + ' colis à préparer avant le vôtre. ' : '';
+    return { cls: 'prep', txt: 'Vous avez payé : votre colis est en préparation.',
+             temps: avant + (typeof reste === 'number' ? (reste < 1 ? 'Il devrait être prêt d\'un instant à l\'autre.' : 'Prêt dans ' + duree(reste) + '.')
+                            : data.preparation ? 'Préparation habituelle : environ ' + data.preparation + ' min.' : '') };
+  }
   if (data.remis.indexOf(n) !== -1) return { cls: 'fini', txt: 'Votre colis vous a été remis. Bonne journée !' };
   return { cls: 'inconnu', txt: "Ce numéro n'est pas dans la file aujourd'hui. Vérifiez le numéro donné à l'accueil." };
 }
@@ -145,7 +152,7 @@ function afficher() {
       <form class="moi-ligne" id="f"><input id="num" inputmode="text" autocomplete="off" maxlength="5" placeholder="ex. 12 ou P3" value="${esc(focus !== null ? focus : monNumero)}" aria-describedby="etat-moi"><button type="submit">OK</button></form>
       ${e ? `<p class="etat-moi ${e.cls}" id="etat-moi" role="status">${esc(e.txt)}${e.temps ? `<span class="temps">${esc(e.temps)}</span>` : ''}</p>` : ''}</section>`;
     h += `<section class="carte"><h2>Ensuite à la caisse</h2>${puces(d.caisse.slice(1), 24)}</section>`;
-    h += `<section class="carte"><h2>Colis en préparation</h2>${puces(d.aServir, 24)}</section>`;
+    h += `<section class="carte"><h2>Colis en préparation</h2>${puces(d.aServir, 24)}${d.preparation ? `<p class="vide" style="margin-top:8px">Préparation d'un colis : environ ${esc(d.preparation)} min${d.rythmeColis ? ` · un colis remis toutes les ${esc(String(d.rythmeColis).replace('.', ','))} min environ` : ''}.</p>` : ''}</section>`;
     // vibration quand c'est (presque) mon tour
     const cle = e ? e.cls : '';
     if (cle !== dernierEtat && (cle === 'tour' || cle === 'bientot')) { try { navigator.vibrate && navigator.vibrate(cle === 'tour' ? [400, 150, 400] : 250); } catch (_) {} }
