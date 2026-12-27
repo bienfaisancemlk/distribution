@@ -577,7 +577,7 @@ const TYPES_CAPSULES = ['Nespresso', 'Dolce Gusto', 'Senseo', 'Tassimo'];
 const STATUT_ATTENTE = 'En attente';
 const STATUT_PAYE = 'Payé';     // passé à la caisse, colis pas encore remis
 const STATUT_SERVI = 'Servi';   // colis remis
-const VERSION_APPLI = '27/12/2026 – sans feuille de préparation';
+const VERSION_APPLI = '27/12/2026 – annuler sa propre action pendant 10 min';
 const VERSION_SCRIPT_ATTENDUE = '2026-12-27c'; // doit être égale à VERSION_SCRIPT dans Code.gs
 // Onglet de la file mémorisé sur chaque téléphone (la caisse sur « Caisse », l'équipe des colis sur « À servir »)
 function lireOnglet() { try { const t = localStorage.getItem('fa_onglet'); return ['attente', 'aservir', 'servis'].includes(t) ? t : 'attente'; } catch (_) { return 'attente'; } }
@@ -828,6 +828,7 @@ async function api(fn, ...args) {
     try { data = await res.json(); }
     catch (_) { throw Object.assign(new Error("Réponse inattendue du serveur : vérifiez l'URL du script et son déploiement (accès « Tout le monde »)."), { reseau: true }); }
     if (!data.ok) throw Object.assign(new Error(data.error || 'Erreur inconnue'), { auth: !!data.auth, metier: !!data.metier });
+    try { noterMonAction(fn, args, data.result); } catch (_) {}
     return data.result;
   } catch (e) {
     if (e.name === 'AbortError' || e instanceof TypeError) {
@@ -862,6 +863,44 @@ function demanderNomAppareil() {
   const n = prompt("Nom de ce téléphone (ex. : Accueil, Caisse, Colis, ou votre prénom) :\nIl apparaît dans l'historique des modifications.", APPAREIL.nom || '');
   if (n === null || !n.trim()) return false;
   nommerAppareil(n); return true;
+}
+/* Actions faites par CE téléphone : chacun peut annuler sa propre action pendant 10 minutes (le script le vérifie aussi). */
+const DELAI_ANNULATION_MS = 10 * 60 * 1000;
+function lireMesActions() {
+  try { const m = JSON.parse(localStorage.getItem('fa_mes_actions') || 'null'); return m && m.jour === new Date().toDateString() ? m.liste : {}; } catch (_) { return {}; }
+}
+function noterMonAction(fn, args, res) {
+  const genre = { marquerPaye: 'paye', payerAvecDette: 'paye', marquerServi: 'servi', pointer: 'pointe', pointerRapide: 'pointe', insererDansFile: 'pointe', ajouterBeneficiaire: 'pointe' }[fn];
+  const efface = fn === 'remettreEnAttente' || fn === 'annulerPointage' || fn === 'annulerInsertion';
+  if (!genre && !efface) return;
+  const num = String(genre === 'pointe' ? (res && res.numero) || '' : (args && args[0]) || '');
+  if (!num) return;
+  const l = lireMesActions();
+  if (efface) delete l[num]; else l[num] = { genre, ms: Date.now() };
+  try { localStorage.setItem('fa_mes_actions', JSON.stringify({ jour: new Date().toDateString(), liste: l })); } catch (_) {}
+}
+/** Heure limite (HH h MM) si ce téléphone peut encore annuler sa propre action « genre » sur ce numéro, sinon ''. */
+function annulableParMoi(num, genre) {
+  const a = lireMesActions()[String(num)];
+  if (!a || a.genre !== genre) return '';
+  const fin = a.ms + DELAI_ANNULATION_MS - 30000;     // petite marge avec le contrôle du script
+  if (Date.now() > fin) return '';
+  const d = new Date(fin); return String(d.getHours()).padStart(2, '0') + ' h ' + String(d.getMinutes()).padStart(2, '0');
+}
+/** Boutons d'annulation de la fiche : tous pour le téléphone qui gère la file ; sinon seulement sa propre action récente. */
+function boutonsAnnulation(p, pourAbsent) {
+  if (jeGere()) {
+    if (p.statut === STATUT_ATTENTE) return pourAbsent ? '' : `<button type="button" class="big danger" data-action="annuler" data-num="${esc(p.numero)}">Annuler le pointage</button>`;
+    if (p.statut === STATUT_PAYE) return `<button type="button" class="big danger" data-action="remettre" data-num="${esc(p.numero)}">Annuler le paiement</button>`;
+    return `<button type="button" class="big danger" data-action="remettre" data-num="${esc(p.numero)}">Colis pas remis finalement</button>`;
+  }
+  const genre = p.statut === STATUT_ATTENTE ? 'pointe' : p.statut === STATUT_PAYE ? 'paye' : 'servi';
+  if (pourAbsent && genre === 'pointe') return '';
+  const jusqua = annulableParMoi(p.numero, genre);
+  if (!jusqua) return '';
+  const libelle = genre === 'pointe' ? 'Annuler mon pointage' : genre === 'paye' ? 'Annuler mon paiement' : 'Colis pas remis finalement';
+  return `<button type="button" class="big danger" data-action="${genre === 'pointe' ? 'annulerMoiPointage' : 'annulerMoi'}" data-num="${esc(p.numero)}">${libelle}</button>
+    <p class="sub" style="text-align:center;margin:4px 0 0">Possible jusqu'à ${jusqua} (action faite sur ce téléphone)</p>`;
 }
 function jeGere() { return !!(S.gestion && S.gestion.id === APPAREIL.id); }
 
@@ -980,7 +1019,7 @@ function toast(text, action) {
   t.hidden = false;
   if (action) el('toast-act').onclick = () => { t.hidden = true; action.fn(); };
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, action ? 7000 : 3500);
+  toastTimer = setTimeout(() => { t.hidden = true; }, action ? 15000 : 3500);
 }
 
 /* ===================== Écrans ===================== */
@@ -1140,8 +1179,7 @@ function viewFiche() {
   if (p && p.recuperePar) {
     foot = `<div class="preview ${isP(p.numero) ? 'prio' : ''}"><span>Numéro du colis (récupéré par ${esc(p.recupereParNom)}${p.recupereParNum ? ', n° ' + esc(p.recupereParNum) : ''})</span><b>${esc(p.numero)}</b></div>` +
       (p.statut === STATUT_ATTENTE ? `<button type="button" class="big danger" data-action="retirerColis" data-id="${esc(b.id)}">Retirer ce colis (pas récupéré)</button>`
-        : p.statut === STATUT_PAYE ? `<button type="button" class="big danger" data-action="remettre" data-num="${esc(p.numero)}">Annuler le paiement</button>`
-        : `<button type="button" class="big danger" data-action="remettre" data-num="${esc(p.numero)}">Colis pas remis finalement</button>`);
+        : boutonsAnnulation(p, true));
   } else if (p) {
     const colis = colisDe(p);
     const listeColis = colis.map(x => `<div class="colis-ligne"><span>${ic('plus', 16, 2.6)} Colis de <b>${esc(`${x.nom} ${x.prenom}`.trim())}</b> · <b>n° ${esc(x.numero)}</b> · ${esc(libelleStatut(x))}</span>` +
@@ -1150,9 +1188,7 @@ function viewFiche() {
       (!estHorsListe(p) ? `<button type="button" class="big" style="background:#fff;color:var(--green-d);border:2px solid var(--green)" data-action="ouvrirProcuration" data-id="${esc(b.id)}">${ic('plus', 20, 2.4)} Récupère aussi le colis de…</button>` : '') +
       `<div class="preview ${isP(p.numero) ? 'prio' : ''}"><span>Numéro attribué</span><b>${esc(p.numero)}</b></div>` +
       (p.statut === STATUT_ATTENTE && !estHorsListe(p) ? `<button type="button" class="big" style="background:#fff;color:#5B21B6;border:2px solid #5B21B6" data-action="paiement" data-num="${esc(p.numero)}">${ic('alert', 20, 2.4)} Paiement : paie une partie, ne peut pas payer, dette…</button>` : '') +
-      (p.statut === STATUT_ATTENTE ? `<button type="button" class="big danger" data-action="annuler" data-num="${esc(p.numero)}">Annuler le pointage</button>`
-        : p.statut === STATUT_PAYE ? `<button type="button" class="big danger" data-action="remettre" data-num="${esc(p.numero)}">Annuler le paiement</button>`
-        : `<button type="button" class="big danger" data-action="remettre" data-num="${esc(p.numero)}">Colis pas remis finalement</button>`);
+      boutonsAnnulation(p, false);
   } else {
     const n = nextNum(b.prioritaire);
     foot = `<div class="preview ${b.prioritaire ? 'prio' : ''}"><span>Numéro qui sera attribué</span><b>${n}</b></div>
@@ -2561,6 +2597,8 @@ $app.addEventListener('click', ev => {
     case 'postesPlus': if (S.nbPostes < 9) { S.nbPostes++; memoriserNbPostes(S.nbPostes); render(); } break;
     case 'servi': changerStatut('marquerServi', d.num); break;
     case 'remettre': changerStatut('remettreEnAttente', d.num); break;
+    case 'annulerMoi': changerStatut('remettreEnAttente', d.num); break;
+    case 'annulerMoiPointage': annuler(d.num, false); break;
     case 'annuler': annuler(d.num, false); break;
     case 'tab': S.tab = d.tab; memoriserOnglet(d.tab); render(); break;
     case 'modifier':
