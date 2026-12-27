@@ -577,8 +577,8 @@ const TYPES_CAPSULES = ['Nespresso', 'Dolce Gusto', 'Senseo', 'Tassimo'];
 const STATUT_ATTENTE = 'En attente';
 const STATUT_PAYE = 'Payé';     // passé à la caisse, colis pas encore remis
 const STATUT_SERVI = 'Servi';   // colis remis
-const VERSION_APPLI = '27/12/2026 – suivi public (QR code) avec temps estimé';
-const VERSION_SCRIPT_ATTENDUE = '2026-12-27b'; // doit être égale à VERSION_SCRIPT dans Code.gs
+const VERSION_APPLI = '27/12/2026 – correctif pointage (17 colonnes)';
+const VERSION_SCRIPT_ATTENDUE = '2026-12-27c'; // doit être égale à VERSION_SCRIPT dans Code.gs
 // Onglet de la file mémorisé sur chaque téléphone (la caisse sur « Caisse », l'équipe des colis sur « À servir »)
 function lireOnglet() { try { const t = localStorage.getItem('fa_onglet'); return ['attente', 'aservir', 'servis'].includes(t) ? t : 'attente'; } catch (_) { return 'attente'; } }
 function memoriserOnglet(t) { try { localStorage.setItem('fa_onglet', t); } catch (_) {} }
