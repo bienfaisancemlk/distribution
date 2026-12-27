@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>File d'attente</title>
 <meta name="description" content="Pointage et file d'attente de la distribution alimentaire">
@@ -463,7 +464,8 @@ body.menu-haut #toast{bottom:auto;top:76px}
 /* Lecture seule : ce téléphone ne gère pas la file */
 body.lecture-seule [data-action=reorg],body.lecture-seule [data-action=ouvrirInsertion],body.lecture-seule [data-action=ouvrirInsertionHors],
 body.lecture-seule [data-action=reinit],body.lecture-seule [data-action=remettre],body.lecture-seule [data-action=annuler],
-body.lecture-seule [data-action=retirerColis]{display:none!important}
+body.lecture-seule [data-action=retirerColis],body.lecture-seule [data-action=vider],body.lecture-seule [data-action=supprimer],
+body.lecture-seule [data-action=import]{display:none!important}
 .gestion{margin:8px 12px 4px;padding:10px 12px;border-radius:12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:15px;line-height:1.3}
 .gestion.moi{background:#E6F4EA;border:2px solid var(--green);color:var(--green-d)}
 .gestion.autre{background:#F2F2F2;border:2px solid #BDBDBD;color:#333}
@@ -579,8 +581,8 @@ const TYPES_CAPSULES = ['Nespresso', 'Dolce Gusto', 'Senseo', 'Tassimo'];
 const STATUT_ATTENTE = 'En attente';
 const STATUT_PAYE = 'Payé';     // passé à la caisse, colis pas encore remis
 const STATUT_SERVI = 'Servi';   // colis remis
-const VERSION_APPLI = '27/12/2026 – temps de préparation des colis';
-const VERSION_SCRIPT_ATTENDUE = '2026-12-27d'; // doit être égale à VERSION_SCRIPT dans Code.gs
+const VERSION_APPLI = '28/12/2026 – renforcement de la sécurité';
+const VERSION_SCRIPT_ATTENDUE = '2026-12-28a'; // doit être égale à VERSION_SCRIPT dans Code.gs
 // Onglet de la file mémorisé sur chaque téléphone (la caisse sur « Caisse », l'équipe des colis sur « À servir »)
 function lireOnglet() { try { const t = localStorage.getItem('fa_onglet'); return ['attente', 'aservir', 'servis'].includes(t) ? t : 'attente'; } catch (_) { return 'attente'; } }
 function memoriserOnglet(t) { try { localStorage.setItem('fa_onglet', t); } catch (_) {} }
@@ -2560,7 +2562,8 @@ $app.addEventListener('click', ev => {
   const t = ev.target.closest('[data-action]');
   if (!t || !$app.contains(t)) return;
   const d = t.dataset;
-  const RESERVE = ['reorg', 'ouvrirInsertion', 'ouvrirInsertionHors', 'inserer', 'reinit', 'remettre', 'annuler', 'retirerColis', 'reorgEnregistrer'];
+  const RESERVE = ['reorg', 'ouvrirInsertion', 'ouvrirInsertionHors', 'inserer', 'reinit', 'remettre', 'annuler', 'retirerColis', 'reorgEnregistrer',
+    'vider', 'supprimer', 'import', 'importer'];   // actions qui effacent ou remplacent la liste : téléphone qui gère la file
   if (RESERVE.includes(d.action) && !jeGere()) {
     toast(S.gestion ? `Lecture seule : seul « ${S.gestion.nom} » peut modifier la file.` : 'Appuyez d\u2019abord sur « Gérer la file » (écran File d\u2019attente).');
     return;
@@ -2721,7 +2724,9 @@ function evenementsFile(avant, apres) {
   const nomDe = p => esc(`${p.nom} ${p.prenom}`.trim());
   apres.filter(p => isP(p.numero) && !parId.has(p.id))
     .forEach(p => msgs.push({ type: 'prio', html: `<b>Prioritaire pointé : ${esc(p.numero)}</b> · ${nomDe(p)}` }));
-  const deplaces = apres.filter(p => parId.has(p.id) && parId.get(p.id).numero !== p.numero);
+  // seules les personnes qui attendaient à la caisse (avant et après) comptent : évite une fausse alerte après la remise à zéro
+  const deplaces = apres.filter(p => parId.has(p.id) && parId.get(p.id).numero !== p.numero
+    && p.statut === STATUT_ATTENTE && parId.get(p.id).statut === STATUT_ATTENTE);
   if (deplaces.length) {
     const det = deplaces.slice(0, 4).map(p => `${nomDe(p)} : n° ${esc(parId.get(p.id).numero)} → <b>${esc(p.numero)}</b>`).join('<br>');
     msgs.push({ type: 'ordre', html: `<b>Ordre de la file modifié</b> (${deplaces.length} numéro${deplaces.length > 1 ? 's' : ''})<br>${det}${deplaces.length > 4 ? '<br>…' : ''}` });
